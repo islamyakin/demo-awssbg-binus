@@ -1,0 +1,62 @@
+<!doctype html>
+{#- Kit: tasteskill. Jenis halaman software. Deal: hero split, nav-centre, footer-dark, close-type (form di tempat tombol), dark-band, buttons arrow, mark stack. Moment: word-highlight di #demo. -#}
+<html lang="id" data-type="software" data-radius="soft" data-ground="sky" data-buttons="arrow" data-motion>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>{% block title %}{{ config.EVENT_TITLE }} | Tech talk AWS untuk mahasiswa dan pemula{% endblock %}</title>
+<meta name="description" content="{% block description %}{{ config.EVENT_SUBTITLE }}, dari AWS Student Builder Group BINUS University, tiap topik dengan live demo di AWS Console.{% endblock %}">
+<meta property="og:type" content="website">
+<meta property="og:title" content="{{ config.EVENT_TITLE }}">
+<meta property="og:description" content="Amazon VPC, Amazon S3, dan AWS IAM dalam satu sesi 90 menit, tiap topik dengan live demo di AWS Console.">
+<meta property="og:image" content="{{ url_for('static', filename='share.jpg') }}">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="{{ url_for('static', filename='favicon.svg') }}" type="image/svg+xml">
+<meta name="theme-color" content="#edf6ff">
+<meta name="site-kind" content="software">
+<meta name="page-type" content="software">
+<link rel="stylesheet" href="{{ url_for('static', filename='assets/system.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='assets/ui/cards.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='assets/motion/motion.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='assets/layout/layout.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='assets/icons/icon.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+<script src="{{ url_for('static', filename='boot.js') }}"></script>
+<link rel="modulepreload" href="{{ url_for('static', filename='assets/moments/moments.js') }}">
+<link rel="modulepreload" href="{{ url_for('static', filename='assets/moments/lib.js') }}">
+<link rel="modulepreload" href="{{ url_for('static', filename='assets/moments/word-highlight/moment.js') }}">
+</head>
+<body>
+<header class="nav nav--centre">
+  <div class="wrap nav__bar">
+    <a class="skip-link" href="#top">Lompat ke isi halaman</a>
+    <a class="nav__logo" href="{{ url_for('main.index') }}#top"><span class="mark" data-mark="stack" aria-hidden="true"></span>AWS Core Services 201</a>
+    <nav class="nav__links" aria-label="Menu utama">
+      <div class="nav__item"><a class="nav__link" href="{{ url_for('main.index') }}#topik">Topik</a></div>
+      <div class="nav__item"><a class="nav__link" href="{{ url_for('main.index') }}#sesi">Sesi</a></div>
+      <div class="nav__item"><a class="nav__link" href="{{ url_for('main.index') }}#demo">Demo</a></div>
+    </nav>
+    <div class="nav__actions">
+      <a class="btn btn--primary" href="{{ url_for('main.index') }}#daftar">Daftar tech talk</a>
+    </div>
+    <button class="nav__toggle" type="button" aria-expanded="false" aria-label="Menu">
+      <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M2 5h14M2 13h14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+    </button>
+  </div>
+</header>
+
+<main id="top">
+{% block content %}{% endblock %}
+</main>
+
+{% block footer %}{% endblock %}
+
+<nav class="actionbar" aria-label="Pintasan">
+  <a class="btn btn--primary" href="{{ url_for('main.index') }}#daftar">Daftar tech talk</a>
+</nav>
+
+<script type="module" src="{{ url_for('static', filename='assets/system.js') }}"></script>
+<script type="module" src="{{ url_for('static', filename='assets/motion/motion.js') }}"></script>
+<script type="module" src="{{ url_for('static', filename='assets/layout/layout.js') }}"></script>
+</body>
+</html>

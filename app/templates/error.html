@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}{{ code }} | {{ config.EVENT_TITLE }}{% endblock %}
+{% block content %}
+  <section class="hero hero--statement" data-enter aria-labelledby="hero-h">
+    <div class="wrap"><div class="hero-text hero__in">
+      <div>
+        <p class="hero__kicker"><span class="dot" aria-hidden="true"></span>Kode {{ code }}</p>
+        <h1 id="hero-h">{{ message }}</h1>
+        <div class="btn-row"><a class="btn btn--primary" href="{{ url_for('main.index') }}">Kembali ke halaman utama<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a></div>
+      </div>
+    </div></div>
+  </section>
+{% endblock %}

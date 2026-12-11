@@ -1,0 +1,7 @@
+# cp terraform.tfvars.example terraform.tfvars
+region          = "ap-southeast-1"
+certificate_arn = "arn:aws:acm:ap-southeast-1:ACCOUNT_ID:certificate/ID"
+instance_type = "t3.micro"
+# ssh_cidr    = "203.0.113.7/32"
+# key_name    = "nama-key-pair"
+# poster_file = "../poster.png"

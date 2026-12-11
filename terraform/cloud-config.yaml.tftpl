@@ -1,0 +1,59 @@
+#cloud-config
+# app-hash: ${app_hash}
+packages:
+  - python3-pip
+
+users:
+  - name: pendaftaran
+    system: true
+    homedir: /opt/pendaftaran
+    shell: /sbin/nologin
+
+write_files:
+  - path: /etc/pendaftaran.env
+    owner: root:pendaftaran
+    permissions: "0640"
+    defer: true
+    content: |
+      APP_ENV=production
+      BEHIND_HTTPS_PROXY=1
+      BUCKET=${bucket}
+      AWS_REGION=${region}
+      DATABASE_URL=sqlite:////var/lib/pendaftaran/pendaftaran.db
+      SMTP_HOST=email-smtp.${region}.amazonaws.com
+      SMTP_PORT=587
+      MAIL_FROM=${mail_from}
+  - path: /etc/systemd/system/pendaftaran.service
+    defer: true
+    content: |
+      [Unit]
+      Description=Aplikasi pendaftaran event
+      After=network-online.target
+      Wants=network-online.target
+
+      [Service]
+      User=pendaftaran
+      WorkingDirectory=/opt/pendaftaran
+      EnvironmentFile=/etc/pendaftaran.env
+      StateDirectory=pendaftaran
+      AmbientCapabilities=CAP_NET_BIND_SERVICE
+      NoNewPrivileges=true
+      ProtectSystem=full
+      ExecStart=/opt/pendaftaran/venv/bin/gunicorn --preload -w 2 -b 0.0.0.0:80 wsgi:app
+      Restart=always
+
+      [Install]
+      WantedBy=multi-user.target
+
+runcmd:
+  - aws s3 sync s3://${bucket}/deploy/ /opt/pendaftaran --region ${region}
+  - python3 -m venv /opt/pendaftaran/venv
+  - /opt/pendaftaran/venv/bin/pip install --no-cache-dir -r /opt/pendaftaran/requirements.txt
+  - chown -R root:root /opt/pendaftaran
+  # SECRET_KEY dibuat di instance, tidak ikut di User data.
+  - echo "SECRET_KEY=$(openssl rand -hex 32)" >> /etc/pendaftaran.env
+  # Kredensial SMTP dibaca dari SSM Parameter Store lewat IAM role.
+  - echo "SMTP_USER=$(aws ssm get-parameter --name /pendaftaran/smtp-user --with-decryption --query Parameter.Value --output text --region ${region})" >> /etc/pendaftaran.env
+  - echo "SMTP_PASSWORD=$(aws ssm get-parameter --name /pendaftaran/smtp-password --with-decryption --query Parameter.Value --output text --region ${region})" >> /etc/pendaftaran.env
+  - systemctl daemon-reload
+  - systemctl enable --now pendaftaran

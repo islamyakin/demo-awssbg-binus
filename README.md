@@ -1,0 +1,119 @@
+# aws-event-registration
+
+Aplikasi pendaftaran event untuk demo AWS Tech Talk: AWS Core Services 201 (AWS Student Builder Group BINUS University). Ini aplikasi yang dibahas di slide use case, dan memakai resource dari demo Amazon VPC, Amazon S3, dan AWS IAM.
+
+## Cara kerjanya
+
+1. Web server jalan di EC2 di public subnet `pendaftaran-vpc`.
+2. Poster dibaca dari bucket S3 private. App membuat presigned URL yang berlaku 10 menit, jadi bucket tidak dibuka ke publik.
+3. Izin baca bucket datang dari IAM role di EC2 (instance profile). Tidak ada access key di kode atau konfigurasi.
+4. Pendaftar disimpan lewat SQLAlchemy. Default SQLite, atau MySQL di RDS (private subnet) lewat `DATABASE_URL`.
+
+## Struktur
+
+```
+app/
+  __init__.py   app factory, security header, error handler
+  config.py     konfigurasi dari environment
+  models.py     tabel registrants
+  routes.py     halaman utama, form daftar, /health
+  storage.py    presigned URL poster dari S3
+  cli.py        flask export-registrants (CSV untuk panitia)
+  templates/    halaman (base, index, error)
+  static/       tampilan: style.css, boot.js, assets/ (kit tasteskill, jangan diedit), fonts/, img/aws/ (ikon AWS resmi)
+terraform/                 VPC, S3, IAM role, dan EC2 dalam sekali apply (tanpa script)
+scripts/snapshot.py        salin statis halaman ke .taste-skill/site untuk checker tampilan
+tests/                     pytest, tanpa AWS asli
+wsgi.py                    entry point gunicorn
+```
+
+## Konfigurasi
+
+Semua lewat environment variable. Contoh ada di `.env.example`.
+
+| Variable | Default | Keterangan |
+| --- | --- | --- |
+| `APP_ENV` | `development` | Di `production`, `SECRET_KEY` wajib diisi |
+| `SECRET_KEY` | | Untuk session dan CSRF |
+| `BUCKET` | `pendaftaran-sbg-binus` | Nama bucket poster |
+| `AWS_REGION` | `ap-southeast-1` | Region bucket (Singapore) |
+| `POSTER_KEY` | `poster/tech-talk-201.png` | Key poster di bucket |
+| `POSTER_URL_EXPIRES` | `600` | Masa berlaku presigned URL, detik |
+| `SMTP_HOST` | kosong | Host SMTP, contoh `email-smtp.ap-southeast-1.amazonaws.com`. Kosong berarti email tidak dikirim |
+| `SMTP_PORT` | `587` | STARTTLS |
+| `SMTP_USER`, `SMTP_PASSWORD` | | Kredensial SMTP SES (bukan access key biasa) |
+| `MAIL_FROM` | `noreply@ended.web.id` | Alamat pengirim, harus di domain yang sudah diverifikasi di SES |
+| `BEHIND_HTTPS_PROXY` | kosong | `1` kalau di belakang load balancer yang mengakhiri TLS: percaya `X-Forwarded-*` dan cookie hanya lewat HTTPS |
+| `DATABASE_URL` | `sqlite:///pendaftaran.db` | Untuk MySQL: `mysql+pymysql://user:pass@host:3306/pendaftaran` |
+
+## Jalan di laptop
+
+```bash
+make install
+cp .env.example .env   # lalu isi BUCKET
+set -a; . ./.env; set +a
+make run
+```
+
+Butuh kredensial AWS di laptop yang punya izin `s3:GetObject` ke bucket, misalnya lewat `aws configure sso`. Kalau tidak ada, halaman tetap jalan dan menampilkan "Poster belum bisa dibuka". Buka `http://127.0.0.1:5000`.
+
+## Tes
+
+```bash
+make test
+```
+
+Tes tidak menyentuh AWS. Database memakai SQLite di memory.
+
+## Deploy dengan Terraform
+
+Satu `terraform apply` membuat semuanya: `pendaftaran-vpc` dengan public subnet, internet gateway, `alb-sg`, `web-sg`, bucket S3 private, IAM role dengan instance profile, satu EC2 Amazon Linux 2023, dan Application Load Balancer dengan HTTPS. Kode app diunggah ke bucket oleh Terraform sendiri (satu object per file), lalu instance mengunduhnya lewat IAM role saat boot lewat cloud-config. Database tetap SQLite, RDS tidak dibuat.
+
+Email konfirmasi dikirim lewat SMTP Amazon SES dari `noreply@ended.web.id`. Terraform membuat IAM user khusus SMTP yang hanya boleh `ses:SendRawEmail` dari alamat itu, menyimpan kredensialnya di SSM Parameter Store (SecureString), dan instance membacanya lewat IAM role saat boot, jadi password tidak ada di User data. Domain `ended.web.id` harus sudah terverifikasi di SES pada region yang sama dengan `region`, karena password SMTP dihitung per region. Kalau akun SES masih sandbox, email hanya bisa dikirim ke alamat yang sudah diverifikasi. Password SMTP ikut tersimpan di state Terraform.
+
+Yang dibutuhkan: Terraform 1.9 atau lebih baru, kredensial AWS di laptop (misalnya `aws configure sso`), dan sertifikat ACM yang sudah `Issued`.
+
+```bash
+cd terraform
+cp terraform.tfvars.example terraform.tfvars   # isi certificate_arn, lalu ssh_cidr dan poster_file kalau perlu
+terraform init
+terraform apply
+```
+
+Setelah apply, tunggu sekitar 2 menit sampai target di ALB `healthy`. Lalu arahkan hostname yang tertulis di sertifikat ke output `alb_dns_name` (CNAME, atau alias kalau pakai Route 53) dan buka `https://<hostname>`. Membuka DNS name ALB langsung akan memunculkan peringatan sertifikat, karena nama itu tidak ada di sertifikat.
+
+1. Region. ALB hanya bisa memakai sertifikat ACM di region yang sama, jadi `region` harus sama dengan region sertifikat (default `ap-southeast-1`). Identity SES juga harus di region itu. Terraform menolak `certificate_arn` dari region lain.
+2. Jaringan. ALB ada di dua public subnet (dua AZ). `web-sg` hanya menerima port 80 dari `alb-sg`. Port 80 di ALB hanya me-redirect ke HTTPS (301). Health check ke `/health`.
+3. TLS memakai policy `ELBSecurityPolicy-TLS13-1-2-2021-06`. HSTS belum dipasang.
+
+
+1. Poster. Isi `poster_file` dengan path PNG supaya ikut di-upload ke `poster/tech-talk-201.png`. Kalau dikosongkan, upload sendiri dengan perintah di output `upload_poster`. Tanpa poster, halaman tetap jalan dan menampilkan pesan.
+2. SSH. Port 22 tertutup kecuali `ssh_cidr` diisi (contoh `203.0.113.7/32`), dan `key_name` perlu key pair yang sudah ada.
+3. Update app. Ubah kodenya lalu `terraform apply` lagi. Instance diganti (public IP berubah) karena User data hanya jalan sekali saat boot.
+4. Cleanup. `terraform destroy` menghapus semuanya, termasuk isi bucket.
+
+IAM role hanya boleh `s3:ListBucket` di bucket, dan `s3:GetObject` di `poster/*` dan `deploy/*`. Instance memakai IMDSv2 dan root volume terenkripsi. `SECRET_KEY` dibuat di instance dan disimpan di `/etc/pendaftaran.env` (hanya bisa dibaca root dan service). State Terraform disimpan lokal di `terraform/terraform.tfstate`, jangan di-commit.
+
+Di instance:
+
+```bash
+sudo systemctl status pendaftaran
+sudo journalctl -u pendaftaran -n 50
+sudo tail -n 50 /var/log/cloud-init-output.log
+curl localhost/health
+```
+
+Tes tanpa akun AWS (mock provider):
+
+```bash
+terraform -chdir=terraform test
+```
+
+## Yang belum ada
+
+1. DNS. Record ke ALB belum dibuat Terraform, karena aku tidak tahu hostname dan zone-nya.
+2. Migrasi database. `db.create_all()` cukup untuk satu tabel. Pakai Alembic kalau skema berubah.
+3. Halaman admin dan upload poster. Policy di demo IAM cuma mengizinkan baca, dan `aws s3 rm` yang ditolak adalah bagian dari demo.
+4. Mode MySQL belum dites terhadap RDS asli. Terraform dan cloud-config belum dijalankan terhadap akun AWS asli, termasuk `aws s3 sync` dari instance.
+
+Hapus instance EC2 dan resource demo lain setelah selesai supaya tidak kena biaya (`terraform destroy`).

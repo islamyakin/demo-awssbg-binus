@@ -1,0 +1,19 @@
+__pycache__/
+*.pyc
+.venv/
+.env
+instance/
+*.db
+.pytest_cache/
+build/
+.DS_Store
+.taste-skill/
+shots/
+
+# terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+terraform.tfvars
+crash.log
+*.pptx
