@@ -83,7 +83,7 @@ run "cloud_config_valid_dan_kode_app_ikut_diunggah" {
     error_message = "User data harus cloud-config YAML yang valid"
   }
   assert {
-    condition     = contains(keys(aws_s3_object.app), "wsgi.py") && contains(keys(aws_s3_object.app), "app/routes.py") && contains(keys(aws_s3_object.app), "app/static/style.css")
+    condition     = contains(keys(aws_s3_object.app), "wsgi.py") && contains(keys(aws_s3_object.app), "app/routes.py") && contains(keys(aws_s3_object.app), "app/static/dist/app.js") && contains(keys(aws_s3_object.app), "app/static/dist/app.css") && contains(keys(aws_s3_object.app), "app/templates/page.html")
     error_message = "wsgi.py dan isi app/ harus diunggah"
   }
   assert {
@@ -95,12 +95,16 @@ run "cloud_config_valid_dan_kode_app_ikut_diunggah" {
     error_message = "tes dan .env tidak boleh diunggah"
   }
   assert {
-    condition     = yamldecode(aws_instance.web.user_data).write_files[0].content != "" && strcontains(yamldecode(aws_instance.web.user_data).write_files[0].content, "SMTP_HOST=email-smtp.ap-southeast-1.amazonaws.com") && strcontains(yamldecode(aws_instance.web.user_data).write_files[0].content, "MAIL_FROM=noreply@ended.web.id")
+    condition     = yamldecode(aws_instance.web.user_data).write_files[0].content != "" && strcontains(yamldecode(aws_instance.web.user_data).write_files[0].content, "SMTP_HOST=email-smtp.ap-southeast-1.amazonaws.com") && strcontains(yamldecode(aws_instance.web.user_data).write_files[0].content, "MAIL_FROM=noreply@awssbgbinus.web.id")
     error_message = "env app harus berisi SMTP_HOST dan MAIL_FROM"
   }
   assert {
     condition     = length(aws_lb.web.subnets) == 2 && strcontains(yamldecode(aws_instance.web.user_data).write_files[0].content, "BEHIND_HTTPS_PROXY=1")
     error_message = "ALB harus di dua subnet dan app harus tahu ia di belakang proxy HTTPS"
+  }
+  assert {
+    condition     = strcontains(yamldecode(aws_instance.web.user_data).apt.conf, "Acquire::Retries") && strcontains(join("\n", yamldecode(aws_instance.web.user_data).runcmd), "apt-get install -y python3-pip python3-venv")
+    error_message = "paket Python harus dipasang dengan retry, mirror Ubuntu kadang membalas 503 saat boot"
   }
   assert {
     condition     = contains(yamldecode(aws_instance.web.user_data).users, "default") && !strcontains(aws_instance.web.user_data, "ec2-user")
@@ -109,6 +113,10 @@ run "cloud_config_valid_dan_kode_app_ikut_diunggah" {
   assert {
     condition     = !strcontains(aws_instance.web.user_data, aws_iam_access_key.smtp.ses_smtp_password_v4)
     error_message = "password SMTP tidak boleh ada di User data"
+  }
+  assert {
+    condition     = length([for r in one(data.aws_iam_policy_document.smtp_send.statement).resources : r if strcontains(r, ":configuration-set/")]) == 1
+    error_message = "policy SMTP harus mengizinkan configuration set, kalau tidak SES menolak dengan 554 Access denied"
   }
   assert {
     condition     = aws_ssm_parameter.smtp_password.type == "SecureString" && aws_ssm_parameter.smtp_user.type == "SecureString"

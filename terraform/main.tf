@@ -274,6 +274,9 @@ data "aws_caller_identity" "current" {}
 locals {
   mail_from    = "${var.mail_from_name}@${var.mail_domain}"
   ses_identity = "arn:aws:ses:${var.region}:${data.aws_caller_identity.current.account_id}:identity/${var.mail_domain}"
+  # SES memasang configuration set default akun (mis. my-first-configuration-set) di tiap pengiriman,
+  # dan SendRawEmail dicek juga terhadap ARN-nya.
+  ses_config_sets = "arn:aws:ses:${var.region}:${data.aws_caller_identity.current.account_id}:configuration-set/*"
 }
 
 # User khusus SMTP: hanya boleh mengirim dari alamat pengirim di domain itu.
@@ -284,7 +287,7 @@ resource "aws_iam_user" "smtp" {
 data "aws_iam_policy_document" "smtp_send" {
   statement {
     actions   = ["ses:SendRawEmail"]
-    resources = [local.ses_identity]
+    resources = [local.ses_identity, local.ses_config_sets]
     condition {
       test     = "StringEquals"
       variable = "ses:FromAddress"

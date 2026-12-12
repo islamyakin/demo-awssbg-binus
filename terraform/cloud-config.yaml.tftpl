@@ -1,9 +1,12 @@
 #cloud-config
 # app-hash: ${app_hash}
-package_update: true
-packages:
-  - python3-pip
-  - python3-venv
+# Mirror regional Ubuntu di EC2 kadang membalas 503 dari satu node. Pakai mirror utama dan ulangi unduhan yang gagal.
+apt:
+  primary:
+    - arches: [default]
+      uri: http://archive.ubuntu.com/ubuntu
+  conf: |
+    Acquire::Retries "5";
 
 users:
   - default # tanpa baris ini user ubuntu (untuk SSH) tidak dibuat
@@ -49,6 +52,8 @@ write_files:
       WantedBy=multi-user.target
 
 runcmd:
+  # Dipasang di sini, bukan lewat "packages", supaya bisa diulang kalau mirror gagal.
+  - for i in 1 2 3 4 5; do apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y python3-pip python3-venv && break; sleep 15; done
   # Ubuntu tidak membawa AWS CLI.
   - snap wait system seed.loaded
   - snap install aws-cli --classic

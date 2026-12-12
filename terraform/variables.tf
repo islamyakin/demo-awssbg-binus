@@ -41,7 +41,7 @@ variable "poster_file" {
 variable "mail_domain" {
   description = "Domain yang sudah diverifikasi di Amazon SES, di region yang sama dengan var.region."
   type        = string
-  default     = "ended.web.id"
+  default     = "awssbgbinus.web.id"
 }
 
 variable "mail_from_name" {
