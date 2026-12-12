@@ -165,6 +165,18 @@ resource "aws_s3_bucket_public_access_block" "this" {
   restrict_public_buckets = true
 }
 
+# Browser mengunggah langsung ke bucket (presigned POST dari app), jadi bucket perlu CORS untuk origin situs.
+resource "aws_s3_bucket_cors_configuration" "playground" {
+  bucket = aws_s3_bucket.this.id
+
+  cors_rule {
+    allowed_methods = ["POST"]
+    allowed_origins = concat(var.site_origins, ["https://${aws_lb.web.dns_name}"])
+    allowed_headers = ["*"]
+    max_age_seconds = 3000
+  }
+}
+
 # File dari S3 playground dihapus otomatis setelah 1 hari.
 resource "aws_s3_bucket_lifecycle_configuration" "playground" {
   bucket = aws_s3_bucket.this.id

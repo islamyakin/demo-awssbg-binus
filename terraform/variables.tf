@@ -49,3 +49,9 @@ variable "mail_from_name" {
   type        = string
   default     = "noreply"
 }
+
+variable "site_origins" {
+  description = "Origin situs yang boleh mengunggah langsung ke bucket (CORS untuk presigned POST). DNS name ALB ditambahkan otomatis."
+  type        = list(string)
+  default     = ["https://www.awssbgbinus.web.id", "https://awssbgbinus.web.id"]
+}

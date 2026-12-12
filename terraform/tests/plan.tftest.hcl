@@ -130,6 +130,14 @@ run "cloud_config_valid_dan_kode_app_ikut_diunggah" {
     error_message = "file playground harus kedaluwarsa dalam 1 hari"
   }
   assert {
+    condition = (
+      one(aws_s3_bucket_cors_configuration.playground.cors_rule).allowed_methods == toset(["POST"]) &&
+      contains(one(aws_s3_bucket_cors_configuration.playground.cors_rule).allowed_origins, "https://www.awssbgbinus.web.id") &&
+      !contains(one(aws_s3_bucket_cors_configuration.playground.cors_rule).allowed_origins, "*")
+    )
+    error_message = "CORS bucket hanya untuk POST dari origin situs, bukan wildcard"
+  }
+  assert {
     condition     = aws_ssm_parameter.smtp_password.type == "SecureString" && aws_ssm_parameter.smtp_user.type == "SecureString"
     error_message = "kredensial SMTP harus SecureString"
   }
