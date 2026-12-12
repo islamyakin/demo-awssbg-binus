@@ -25,6 +25,9 @@ def load_config(env=os.environ) -> dict:
         "SQLALCHEMY_DATABASE_URI": env.get("DATABASE_URL", "sqlite:///pendaftaran.db"),
         "SQLALCHEMY_ENGINE_OPTIONS": {"pool_pre_ping": True},
         "EVENT_TITLE": env.get("EVENT_TITLE", "AWS Tech Talk: AWS Core Services 201"),
+        # Jadwal di email konfirmasi, sesuai poster.
+        "EVENT_WHEN": env.get("EVENT_WHEN", "Sabtu, 12 Desember 2026, 19.30 - 21.00 WIB"),
+        "EVENT_WHERE": env.get("EVENT_WHERE", "Online via Google Meet"),
         "EVENT_SUBTITLE": env.get("EVENT_SUBTITLE", "Amazon VPC, Amazon S3, dan AWS IAM"),
         # Email konfirmasi lewat SMTP (Amazon SES). Kosongkan SMTP_HOST untuk mematikannya.
         "SMTP_HOST": env.get("SMTP_HOST", ""),
@@ -37,6 +40,15 @@ def load_config(env=os.environ) -> dict:
         "RATE_WINDOW_SECONDS": int(env.get("RATE_WINDOW_SECONDS", "600")),
         "RATE_LIMIT_FINGERPRINT": int(env.get("RATE_LIMIT_FINGERPRINT", "5")),
         "RATE_LIMIT_IP": int(env.get("RATE_LIMIT_IP", "60")),
+        # Pembatalan pendaftaran lewat link email: batas per IP dan per email (mencegah email dibombardir).
+        "RATE_LIMIT_CANCEL_IP": int(env.get("RATE_LIMIT_CANCEL_IP", "5")),
+        "RATE_LIMIT_CANCEL_EMAIL": int(env.get("RATE_LIMIT_CANCEL_EMAIL", "2")),
+        # S3 playground: upload dan hapus per IP per jendela. File dibatasi ukuran dan jumlah per pengunjung.
+        "RATE_LIMIT_PLAYGROUND": int(env.get("RATE_LIMIT_PLAYGROUND", "30")),
+        "PLAYGROUND_MAX_FILES": int(env.get("PLAYGROUND_MAX_FILES", "5")),
+        "PLAYGROUND_MAX_BYTES": int(env.get("PLAYGROUND_MAX_BYTES", "1000000")),
+        "PLAYGROUND_URL_EXPIRES": int(env.get("PLAYGROUND_URL_EXPIRES", "300")),
+        "MAX_CONTENT_LENGTH": 1_200_000,  # sedikit di atas batas file, supaya request raksasa ditolak sebelum dibaca
         "SESSION_COOKIE_HTTPONLY": True,
         "SESSION_COOKIE_SAMESITE": "Lax",
     }

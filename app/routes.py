@@ -1,16 +1,20 @@
 from __future__ import annotations
 
+import hashlib
 import logging
 import re
+import uuid
 from math import ceil
 
-from flask import Blueprint, current_app, flash, get_flashed_messages, jsonify, redirect, render_template, request, url_for
+from flask import Blueprint, current_app, flash, get_flashed_messages, jsonify, redirect, render_template, request, session, url_for
 from flask_wtf.csrf import generate_csrf
+from itsdangerous import BadSignature, URLSafeTimedSerializer
 from sqlalchemy.exc import IntegrityError
 
 from . import ratelimit
-from .mail import send_confirmation
+from .mail import send_cancel_link, send_confirmation
 from .models import Registrant, db
+from .playground import PlaygroundError
 
 log = logging.getLogger(__name__)
 bp = Blueprint("main", __name__)
@@ -75,8 +79,133 @@ def daftar():
     except IntegrityError:
         db.session.rollback()
         return _reply(False, "Email ini sudah terdaftar.", 409)
-    sent = send_confirmation(cfg, name, email)
+    poster = current_app.extensions["poster_store"].email_image() if cfg.get("SMTP_HOST") else None
+    sent = send_confirmation(
+        cfg, name, email, poster=poster, site_url=request.url_root.rstrip("/") + "/", cancel_url=_cancel_url(email)
+    )
     return _reply(True, f"Terima kasih, {name}. Pendaftaranmu sudah tercatat." + (f" Email konfirmasi dikirim ke {email}." if sent else ""), 200)
+
+
+def _cancel_serializer():
+    return URLSafeTimedSerializer(current_app.secret_key, salt="batal")
+
+
+def _cancel_url(email: str) -> str:
+    return url_for("main.cancel_page", token=_cancel_serializer().dumps(email), _external=True)
+
+
+def _mask(email: str) -> str:
+    user, _, host = email.partition("@")
+    return f"{user[:2]}{'*' * max(len(user) - 2, 1)}@{host}"
+
+
+@bp.post("/batal")
+def cancel_request():
+    """Minta link pembatalan. Jawabannya selalu sama, supaya orang tidak bisa memeriksa siapa yang sudah terdaftar."""
+    cfg = current_app.config
+    email = request.form.get("email", "").strip().lower()
+    if not EMAIL_RE.fullmatch(email) or len(email) > 120:
+        return _reply(False, "Tulis email yang pakai @.", 400)
+    digest = hashlib.sha256(email.encode()).hexdigest()[:32]
+    wait = ratelimit.hit(
+        [(f"cip:{request.remote_addr}", cfg["RATE_LIMIT_CANCEL_IP"]), (f"cem:{digest}", cfg["RATE_LIMIT_CANCEL_EMAIL"])],
+        cfg["RATE_WINDOW_SECONDS"],
+    )
+    if wait:
+        return _reply(False, f"Terlalu banyak permintaan. Coba lagi sekitar {ceil(wait / 60)} menit lagi.", 429, {"Retry-After": str(wait)})
+    if db.session.scalar(db.select(Registrant.id).where(Registrant.email == email)):
+        send_cancel_link(cfg, email, _cancel_url(email))
+    return _reply(True, "Kalau email itu terdaftar, link pembatalan sudah dikirim. Cek inbox dan folder spam.", 200)
+
+
+def _cancel_email(token: str):
+    try:
+        return _cancel_serializer().loads(token, max_age=3600)
+    except BadSignature:
+        return None
+
+
+@bp.get("/batal/<token>")
+def cancel_page(token):
+    email = _cancel_email(token)
+    return render_page({"cancel": {"valid": bool(email), "email": _mask(email) if email else "", "token": token}, "csrf": generate_csrf()})
+
+
+@bp.post("/batal/<token>")
+def cancel_confirm(token):
+    email = _cancel_email(token)
+    if not email:
+        return _reply(False, "Link sudah kedaluwarsa atau tidak valid. Minta link baru dari halaman pendaftaran.", 400)
+    db.session.execute(db.delete(Registrant).where(Registrant.email == email))
+    db.session.commit()
+    return _reply(True, "Pendaftaranmu sudah dibatalkan dan datamu dihapus.", 200)
+
+
+# ---------- S3 playground ----------
+
+def _visitor() -> str:
+    """Tiap browser dapat id acak di cookie sesi, dan hanya melihat prefix S3 miliknya."""
+    if "pg" not in session:
+        session["pg"] = uuid.uuid4().hex
+    return session["pg"]
+
+
+def _pg_json(**kw):
+    return jsonify(ok=True, **kw)
+
+
+def _pg_error(e: PlaygroundError):
+    return jsonify(ok=False, message=e.message), e.status
+
+
+def _pg_limited():
+    cfg = current_app.config
+    wait = ratelimit.hit([(f"pg:{request.remote_addr}", cfg["RATE_LIMIT_PLAYGROUND"])], cfg["RATE_WINDOW_SECONDS"])
+    if wait:
+        resp = jsonify(ok=False, message=f"Terlalu banyak percobaan. Coba lagi sekitar {ceil(wait / 60)} menit lagi.")
+        resp.status_code = 429
+        resp.headers["Retry-After"] = str(wait)
+        return resp
+    return None
+
+
+@bp.get("/playground/files")
+def pg_list():
+    pg = current_app.extensions["playground"]
+    try:
+        files, ops = pg.list(_visitor())
+    except PlaygroundError as e:
+        return _pg_error(e)
+    return _pg_json(files=files, ops=ops, bucket=pg.bucket, limits={"files": pg.max_files, "bytes": pg.max_bytes})
+
+
+@bp.post("/playground/files")
+def pg_upload():
+    if (limited := _pg_limited()) is not None:
+        return limited
+    pg = current_app.extensions["playground"]
+    f = request.files.get("file")
+    if f is None:
+        return jsonify(ok=False, message="Pilih file dulu."), 400
+    try:
+        name, ops = pg.upload(_visitor(), f.filename, f.read(pg.max_bytes + 1))
+        files, more = pg.list(_visitor())
+    except PlaygroundError as e:
+        return _pg_error(e)
+    return _pg_json(message=f"{name} terunggah ke S3.", files=files, ops=ops + more)
+
+
+@bp.post("/playground/files/delete")
+def pg_delete():
+    if (limited := _pg_limited()) is not None:
+        return limited
+    pg = current_app.extensions["playground"]
+    try:
+        ops = pg.delete(_visitor(), request.form.get("name", ""))
+        files, more = pg.list(_visitor())
+    except PlaygroundError as e:
+        return _pg_error(e)
+    return _pg_json(message="File dihapus dari S3.", files=files, ops=ops + more)
 
 
 @bp.get("/health")

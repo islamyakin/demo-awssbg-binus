@@ -18,7 +18,8 @@ app/
   models.py     tabel registrants dan rate_hits
   routes.py     halaman utama, form daftar, /health
   ratelimit.py  batas percobaan daftar per fingerprint dan per IP
-  mail.py       email konfirmasi lewat SMTP (Amazon SES)
+  mail.py       email konfirmasi (HTML, poster tertanam) dan link pembatalan lewat SMTP (Amazon SES)
+  playground.py S3 playground: upload, list, hapus file per pengunjung
   storage.py    presigned URL poster dari S3
   cli.py        flask export-registrants (CSV untuk panitia)
   templates/    page.html, kerangka tunggal yang memuat bundle React
@@ -47,6 +48,10 @@ Semua lewat environment variable. Contoh ada di `.env.example`.
 | `MAIL_FROM` | `noreply@awssbgbinus.web.id` | Alamat pengirim, harus di domain yang sudah diverifikasi di SES |
 | `RATE_WINDOW_SECONDS` | `600` | Jendela waktu batas percobaan daftar |
 | `RATE_LIMIT_FINGERPRINT` | `5` | Maks percobaan per fingerprint browser per jendela (0 = mati) |
+| `RATE_LIMIT_CANCEL_IP`, `RATE_LIMIT_CANCEL_EMAIL` | `5`, `2` | Batas permintaan link pembatalan per IP dan per email |
+| `RATE_LIMIT_PLAYGROUND` | `30` | Batas upload dan hapus playground per IP per jendela |
+| `PLAYGROUND_MAX_FILES`, `PLAYGROUND_MAX_BYTES` | `5`, `1000000` | Maks file per pengunjung dan ukuran per file |
+| `EVENT_WHEN`, `EVENT_WHERE` | sesuai poster | Jadwal dan tempat di email konfirmasi |
 | `RATE_LIMIT_IP` | `60` | Maks percobaan per IP per jendela (0 = mati). Longgar karena satu WiFi kampus dipakai banyak orang |
 | `BEHIND_HTTPS_PROXY` | kosong | `1` kalau di belakang load balancer yang mengakhiri TLS: percaya `X-Forwarded-*` dan cookie hanya lewat HTTPS |
 | `DATABASE_URL` | `sqlite:///pendaftaran.db` | Untuk MySQL: `mysql+pymysql://user:pass@host:3306/pendaftaran` |
@@ -72,7 +77,22 @@ npm install
 npm run build
 ```
 
+Poster dipakai juga di email konfirmasi: app mengambilnya dari S3, mengubahnya ke JPEG (WebP tidak tampil di banyak klien email), lalu menyematkannya di email.
+
 Server hanya mengirim data halaman (poster, jumlah pendaftar, token CSRF) sebagai JSON di `<script id="boot">`. Form mengirim lewat `fetch` ke `/daftar` dan membaca jawaban JSON.
+
+## Batalkan pendaftaran
+
+Di bawah form ada tombol "Batalkan pendaftaran". Pengunjung mengisi email, lalu app mengirim link bertanda tangan (berlaku 1 jam) ke email itu. Data terhapus hanya setelah link dibuka dan dikonfirmasi, jadi orang lain tidak bisa membatalkan pendaftaran orang. Jawaban permintaan selalu sama, terdaftar atau tidak, dan dibatasi per IP dan per email supaya tidak dipakai membanjiri inbox orang. Link yang sama ada di footer email konfirmasi.
+
+## S3 playground
+
+Bagian "Coba S3 langsung" di halaman: upload file kecil ke bucket, lihat daftar, unduh lewat presigned URL, dan hapus, sambil menampilkan panggilan S3 yang terjadi (`ListObjectsV2`, `PutObject`, `GeneratePresignedUrl`, `DeleteObject`). Semua lewat IAM role instance.
+
+1. Tiap browser punya prefix sendiri (`playground/<id acak dari cookie sesi>/`) dan hanya melihat filenya.
+2. Maks 5 file, 1 MB per file, hanya png, jpg, gif, webp, txt, pdf. Content-Type ditentukan server dari ekstensi, dan unduhan dipaksa `attachment`.
+3. Role hanya boleh menulis dan menghapus di `playground/*`, dan Terraform memasang lifecycle rule yang menghapus file di prefix itu setelah 1 hari.
+4. Upload dan hapus dibatasi per IP (`RATE_LIMIT_PLAYGROUND`).
 
 ## Rate limit
 

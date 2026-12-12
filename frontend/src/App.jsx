@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
-import { Badge, Banner, Button, Empty, Input, Link, Surface, Text } from "@cloudflare/kumo";
-import { ArrowRight, CheckCircle, WarningCircle } from "@phosphor-icons/react";
+import { useEffect, useRef, useState } from "react";
+import { Badge, Banner, Button, Empty, Input, Link, Surface, Table, Text } from "@cloudflare/kumo";
+import { ArrowRight, CheckCircle, DownloadSimple, Trash, UploadSimple, WarningCircle } from "@phosphor-icons/react";
 import { visitorId } from "./fingerprint.js";
 
 const icon = (name) => `/static/img/aws/${name}.svg`;
@@ -33,6 +33,7 @@ function Nav() {
         <nav aria-label="Menu utama" className="hidden items-center gap-6 text-sm sm:flex">
           <Link variant="plain" href="#topik">Topik</Link>
           <Link variant="plain" href="#sesi">Sesi</Link>
+          <Link variant="plain" href="#playground">Playground S3</Link>
           <Link variant="plain" href="#daftar">Daftar</Link>
         </nav>
       </div>
@@ -130,6 +131,190 @@ function Sesi() {
   );
 }
 
+async function call(path, csrf, opts = {}) {
+  try {
+    const r = await fetch(path, { ...opts, headers: { Accept: "application/json", "X-CSRFToken": csrf } });
+    return await r.json();
+  } catch {
+    return { ok: false, message: "Koneksi gagal. Coba lagi sebentar lagi." };
+  }
+}
+
+const kb = (n) => (n < 1000 ? `${n} B` : n < 1_000_000 ? `${(n / 1000).toFixed(1)} KB` : `${(n / 1_000_000).toFixed(0)} MB`);
+
+function Playground({ csrf }) {
+  const [files, setFiles] = useState([]);
+  const [ops, setOps] = useState([]);
+  const [info, setInfo] = useState({ bucket: "", limits: { files: 5, bytes: 1000000 } });
+  const [msg, setMsg] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const input = useRef(null);
+
+  function apply(d) {
+    setMsg({ ok: d.ok, message: d.message });
+    if (d.ok) {
+      setFiles(d.files);
+      setOps(d.ops);
+    }
+  }
+
+  useEffect(() => {
+    call("/playground/files", csrf).then((d) => {
+      if (d.ok) {
+        setFiles(d.files);
+        setOps(d.ops);
+        setInfo({ bucket: d.bucket, limits: d.limits });
+      } else setMsg({ ok: false, message: d.message });
+    });
+  }, [csrf]);
+
+  async function upload(e) {
+    const file = e.target.files[0];
+    e.target.value = "";
+    if (!file) return;
+    setBusy(true);
+    const body = new FormData();
+    body.set("file", file);
+    apply(await call("/playground/files", csrf, { method: "POST", body }));
+    setBusy(false);
+  }
+
+  async function remove(name) {
+    setBusy(true);
+    const body = new FormData();
+    body.set("name", name);
+    apply(await call("/playground/files/delete", csrf, { method: "POST", body }));
+    setBusy(false);
+  }
+
+  return (
+    <section id="playground" className={`${wrap} py-14`} aria-labelledby="pg-h">
+      <h2 id="pg-h" className={h2}>Coba S3 langsung</h2>
+      <p className="mt-3 max-w-2xl text-kumo-subtle">
+        Unggah file kecil ke bucket S3 lewat app ini. App memakai IAM role, tanpa access key. File hanya terlihat di browsermu dan dihapus otomatis setelah 1 hari.
+      </p>
+      <div className="mt-8 grid gap-6 lg:grid-cols-2">
+        <Surface className="space-y-4 rounded-xl p-6">
+          <div className="flex flex-wrap items-center gap-3">
+            <input ref={input} type="file" className="hidden" accept=".png,.jpg,.jpeg,.gif,.webp,.txt,.pdf" onChange={upload} aria-label="Pilih file untuk diunggah ke S3" />
+            <Button variant="primary" loading={busy} icon={UploadSimple} onClick={() => input.current.click()}>Unggah file</Button>
+            <Text variant="secondary" size="sm">
+              Maks {info.limits.files} file, {kb(info.limits.bytes)} per file. png, jpg, gif, webp, txt, pdf.
+            </Text>
+          </div>
+          {files.length === 0 ? (
+            <Empty title="Belum ada file" description="Unggah satu file untuk melihat panggilan S3 di sebelah." />
+          ) : (
+            <Table>
+              <Table.Header>
+                <Table.Row>
+                  <Table.Head>Nama</Table.Head>
+                  <Table.Head>Ukuran</Table.Head>
+                  <Table.Head>
+                    <span className="sr-only">Aksi</span>
+                  </Table.Head>
+                </Table.Row>
+              </Table.Header>
+              <Table.Body>
+                {files.map((f) => (
+                  <Table.Row key={f.name}>
+                    <Table.Cell className="max-w-[12rem] truncate">{f.name}</Table.Cell>
+                    <Table.Cell>{kb(f.size)}</Table.Cell>
+                    <Table.Cell>
+                      <div className="flex justify-end gap-2">
+                        <Button variant="ghost" size="sm" shape="square" icon={DownloadSimple} aria-label={`Unduh ${f.name}`} onClick={() => window.open(f.url, "_blank", "noopener")} />
+                        <Button variant="ghost" size="sm" shape="square" icon={Trash} aria-label={`Hapus ${f.name}`} disabled={busy} onClick={() => remove(f.name)} />
+                      </div>
+                    </Table.Cell>
+                  </Table.Row>
+                ))}
+              </Table.Body>
+            </Table>
+          )}
+          <div role="status" aria-live="polite">
+            {msg && <Banner variant={msg.ok ? "default" : "error"} icon={msg.ok ? <CheckCircle weight="fill" /> : <WarningCircle weight="fill" />} description={msg.message} />}
+          </div>
+        </Surface>
+        <Surface className="rounded-xl p-6">
+          <p className="mb-3 text-sm font-medium text-kumo-default">Panggilan S3 terakhir</p>
+          {ops.length === 0 ? (
+            <Text variant="secondary" size="sm">Belum ada panggilan.</Text>
+          ) : (
+            <ol className="space-y-2 font-mono text-xs">
+              {ops.map((o, i) => (
+                <li key={i} className="rounded-md bg-kumo-recessed p-2">
+                  <span className="font-semibold text-kumo-default">{o.api}</span>
+                  <span className="block break-all text-kumo-subtle">{o.detail}</span>
+                </li>
+              ))}
+            </ol>
+          )}
+          {info.bucket && <p className="mt-4 break-all font-mono text-xs text-kumo-subtle">Bucket: {info.bucket}</p>}
+        </Surface>
+      </div>
+    </section>
+  );
+}
+
+function CancelPage({ cancel, csrf }) {
+  const [state, setState] = useState(null);
+  const [busy, setBusy] = useState(false);
+
+  async function confirm() {
+    setBusy(true);
+    setState(await call(`/batal/${cancel.token}`, csrf, { method: "POST" }));
+    setBusy(false);
+  }
+
+  return (
+    <main className={`${wrap} flex min-h-[60vh] flex-col items-start justify-center gap-5`}>
+      <h1 className="text-3xl font-semibold text-kumo-default">Batalkan pendaftaran</h1>
+      {!cancel.valid ? (
+        <Banner variant="error" icon={<WarningCircle weight="fill" />} description="Link sudah kedaluwarsa atau tidak valid. Minta link baru dari halaman pendaftaran." />
+      ) : state?.ok ? (
+        <Banner icon={<CheckCircle weight="fill" />} description={state.message} />
+      ) : (
+        <>
+          <p className="text-kumo-subtle">Pendaftaran untuk <strong className="text-kumo-default">{cancel.email}</strong> akan dibatalkan dan datanya dihapus.</p>
+          {state && <Banner variant="error" icon={<WarningCircle weight="fill" />} description={state.message} />}
+          <div className="flex gap-3">
+            <Button variant="destructive" loading={busy} onClick={confirm}>Ya, batalkan</Button>
+            <Button variant="secondary" onClick={() => (window.location.href = "/")}>Kembali</Button>
+          </div>
+        </>
+      )}
+    </main>
+  );
+}
+
+function CancelRequest({ csrf }) {
+  const [open, setOpen] = useState(false);
+  const [email, setEmail] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState(null);
+
+  async function submit(e) {
+    e.preventDefault();
+    setBusy(true);
+    const body = new FormData();
+    body.set("email", email);
+    setResult(await call("/batal", csrf, { method: "POST", body }));
+    setBusy(false);
+  }
+
+  if (!open) {
+    return <Button variant="ghost" size="sm" onClick={() => setOpen(true)}>Batalkan pendaftaran</Button>;
+  }
+  return (
+    <form onSubmit={submit} className="space-y-3 border-t border-kumo-hairline pt-4">
+      <p className="text-sm text-kumo-subtle">Tulis email yang kamu daftarkan. Kami kirim link untuk membatalkan.</p>
+      <Input label="Email" type="email" required maxLength={120} autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+      <Button type="submit" variant="secondary" loading={busy}>Kirim link pembatalan</Button>
+      {result && <Banner variant={result.ok ? "default" : "error"} icon={result.ok ? <CheckCircle weight="fill" /> : <WarningCircle weight="fill" />} description={result.message} />}
+    </form>
+  );
+}
+
 function Demo() {
   return (
     <section className={`${wrap} py-16`} aria-label="Demo">
@@ -194,6 +379,9 @@ function Form({ boot }) {
               )}
             </div>
           </form>
+          <div className="mt-4">
+            <CancelRequest csrf={boot.csrf} />
+          </div>
         </Surface>
       </div>
     </section>
@@ -228,11 +416,14 @@ export default function App({ boot }) {
       <Nav />
       {boot.error ? (
         <ErrorPage error={boot.error} />
+      ) : boot.cancel ? (
+        <CancelPage cancel={boot.cancel} csrf={boot.csrf} />
       ) : (
         <main>
           <Hero boot={boot} />
           <Topics />
           <Sesi />
+          <Playground csrf={boot.csrf} />
           <Demo />
           <Form boot={boot} />
         </main>

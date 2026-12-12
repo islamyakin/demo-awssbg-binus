@@ -1,0 +1,39 @@
+{% extends "email/_layout.html" %}
+{% block hero %}
+{% if has_poster %}
+<tr><td style="padding:0;line-height:0;"><img src="cid:poster" width="600" alt="Poster {{ title }}" style="display:block;width:100%;height:auto;border:0;"></td></tr>
+{% endif %}
+{% endblock %}
+{% block body %}
+<h1 style="margin:0 0 8px;font-size:24px;line-height:1.3;color:#0b1f3a;">Halo {{ name }}, kamu sudah terdaftar</h1>
+<p style="margin:0 0 20px;font-size:16px;line-height:1.6;color:#2b3a52;">
+  {{ title }}<br><span style="color:#5b6b82;">{{ subtitle }}</span>
+</p>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 24px;background:#0b1f3a;border-radius:10px;">
+  <tr>
+    <td style="padding:16px 20px;font-size:14px;line-height:1.5;color:#ffffff;">
+      <div style="font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#ff9900;font-weight:700;">Kapan</div>
+      <div style="font-size:16px;font-weight:700;margin-bottom:10px;">{{ when }}</div>
+      <div style="font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#ff9900;font-weight:700;">Di mana</div>
+      <div style="font-size:16px;font-weight:700;">{{ where }}</div>
+    </td>
+  </tr>
+</table>
+<p style="margin:0 0 20px;font-size:15px;line-height:1.6;color:#2b3a52;">Tiap topik punya live demo di AWS Console.</p>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 28px;">
+  {% for t, d in topics %}
+  <tr><td style="padding:12px 16px;border-left:4px solid #ff9900;background:#f6f9fd;{% if not loop.last %}border-bottom:6px solid #ffffff;{% endif %}">
+    <div style="font-size:15px;font-weight:700;color:#0b1f3a;">{{ t }}</div>
+    <div style="font-size:14px;line-height:1.5;color:#44546c;margin-top:2px;">{{ d }}</div>
+  </td></tr>
+  {% endfor %}
+</table>
+{% if site_url %}
+<table role="presentation" cellpadding="0" cellspacing="0"><tr>
+  <td style="background:#ff9900;border-radius:8px;"><a href="{{ site_url }}" style="display:inline-block;padding:13px 26px;font-size:15px;font-weight:700;color:#0b1f3a;text-decoration:none;">Lihat halaman acara</a></td>
+</tr></table>
+{% endif %}
+{% endblock %}
+{% block footer %}
+{% if cancel_url %}<div style="margin-bottom:10px;">Tidak jadi ikut? <a href="{{ cancel_url }}" style="color:#1a56b3;">Batalkan pendaftaran</a>.</div>{% endif %}
+{% endblock %}

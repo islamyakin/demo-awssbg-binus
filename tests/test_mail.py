@@ -45,7 +45,7 @@ def test_confirmation_email_sent_over_starttls(app, client, monkeypatch):
     smtp, msg = FakeSMTP.sent[0]
     assert smtp.tls and smtp.creds == ("u", "p") and smtp.timeout == 10
     assert msg["To"] == "budi@example.com" and msg["From"] == "noreply@awssbgbinus.web.id"
-    assert "Halo Budi" in msg.get_content()
+    assert "Halo Budi" in msg.get_body(("plain",)).get_content()
 
 
 def test_registration_survives_smtp_failure(app, client, monkeypatch):
@@ -68,3 +68,25 @@ def test_duplicate_email_sends_nothing(app, client, monkeypatch):
     client.post("/daftar", data=GOOD)
     client.post("/daftar", data=GOOD)
     assert len(FakeSMTP.sent) == 1
+
+
+def test_email_is_html_with_inline_poster_and_cancel_link(app, client, monkeypatch):
+    setup_fake(app, monkeypatch)
+    client.post("/daftar", data={"nama": "<b>Budi</b>", "email": "budi@example.com"})
+    _, msg = FakeSMTP.sent[0]
+    assert msg.get_content_type() == "multipart/alternative"
+    html = msg.get_body(("html",)).get_content()
+    assert "12 Desember 2026" in html and "Google Meet" in html
+    assert "cid:poster" in html and "/batal/" in html and "&lt;b&gt;Budi&lt;/b&gt;" in html and "<b>Budi</b>" not in html
+    poster = [p for p in msg.walk() if p.get_content_type() == "image/jpeg"]
+    assert len(poster) == 1 and poster[0]["Content-ID"] == "<poster>" and poster[0].get_content().startswith(b"\xff\xd8")
+    assert "/batal/" in msg.get_body(("plain",)).get_content()
+
+
+def test_email_without_poster_still_sends(app, client, monkeypatch):
+    from conftest import FakeStore
+    setup_fake(app, monkeypatch)
+    app.extensions["poster_store"] = FakeStore(email_image=None)
+    client.post("/daftar", data=GOOD)
+    _, msg = FakeSMTP.sent[0]
+    assert "cid:poster" not in msg.get_body(("html",)).get_content() and not [p for p in msg.walk() if p.get_content_type() == "image/jpeg"]

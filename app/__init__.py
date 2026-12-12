@@ -11,6 +11,7 @@ from .cli import register_cli
 from .config import load_config
 from .models import db
 from .routes import bp, render_page
+from .playground import Playground
 from .storage import PosterStore
 
 csrf = CSRFProtect()
@@ -19,6 +20,7 @@ ERRORS = {
     400: "Permintaan tidak valid. Muat ulang halaman lalu coba lagi.",
     404: "Halaman tidak ditemukan.",
     405: "Metode tidak diizinkan.",
+    413: "File terlalu besar.",
 }
 
 
@@ -35,6 +37,13 @@ def create_app(overrides: dict | None = None) -> Flask:
     csrf.init_app(app)
     app.extensions["poster_store"] = PosterStore(
         app.config["BUCKET"], app.config["POSTER_KEY"], app.config["AWS_REGION"], app.config["POSTER_URL_EXPIRES"]
+    )
+    app.extensions["playground"] = Playground(
+        app.extensions["poster_store"].client,
+        app.config["BUCKET"],
+        app.config["PLAYGROUND_MAX_FILES"],
+        app.config["PLAYGROUND_MAX_BYTES"],
+        app.config["PLAYGROUND_URL_EXPIRES"],
     )
     app.register_blueprint(bp)
     register_cli(app)

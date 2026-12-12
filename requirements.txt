@@ -4,3 +4,4 @@ Flask-WTF>=1.2,<2
 boto3>=1.34
 PyMySQL>=1.1
 gunicorn>=22
+Pillow>=10
