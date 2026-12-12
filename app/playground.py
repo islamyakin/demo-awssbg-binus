@@ -29,7 +29,8 @@ class PlaygroundError(Exception):
 class Playground:
     """Tempat mencoba S3: tiap pengunjung punya prefix sendiri (playground/<id>/) di bucket.
 
-    Semua panggilan memakai IAM role instance. Tiap metode mengembalikan juga daftar panggilan S3 yang dilakukan,
+    Semua panggilan memakai IAM role instance. Upload tidak lewat app: browser mengirim file langsung ke S3
+    dengan izin (presigned POST) dari app. Tiap metode mengembalikan juga daftar panggilan S3 yang dilakukan,
     supaya halaman bisa menampilkan apa yang terjadi di belakang layar.
     """
 
@@ -64,25 +65,38 @@ class Playground:
             ops.append(self._op("GeneratePresignedUrl", f"get_object x{len(files)}, berlaku {self.url_expires} detik"))
         return files, ops
 
-    def upload(self, visitor: str, filename: str, data: bytes):
+    def upload_ticket(self, visitor: str, filename: str, size: int):
+        """Izin upload satu file langsung dari browser ke S3 (presigned POST). File tidak lewat app.
+
+        App hanya memeriksa nama, jenis, ukuran, dan jumlah file, lalu menandatangani policy yang dipaksa S3:
+        key harus persis ini, Content-Type harus persis ini, ukuran 1 byte sampai batas, dan berlaku 60 detik.
+        """
         name = secure_filename(filename or "")[:60]
         ext = ("." + name.rsplit(".", 1)[-1].lower()) if "." in name else ""
         if not name or ext not in ALLOWED:
             raise PlaygroundError("Jenis file tidak diizinkan. Pakai png, jpg, gif, webp, txt, atau pdf.")
-        if not data:
+        if size <= 0:
             raise PlaygroundError("File kosong.")
-        if len(data) > self.max_bytes:
+        if size > self.max_bytes:
             raise PlaygroundError(f"File terlalu besar. Maksimal {self.max_bytes // 1000} KB.", 413)
         files, ops = self.list(visitor)
+        # ponytail: batas jumlah dicek saat izin dibuat. Dua tab bersamaan bisa melewatinya sedikit, file tetap kedaluwarsa 1 hari.
         if name not in {f["name"] for f in files} and len(files) >= self.max_files:
             raise PlaygroundError(f"Maksimal {self.max_files} file. Hapus satu dulu.", 409)
         key = self.prefix(visitor) + name
+        content_type = ALLOWED[ext]
         try:
-            self.client.put_object(Bucket=self.bucket, Key=key, Body=data, ContentType=ALLOWED[ext])
+            post = self.client.generate_presigned_post(
+                Bucket=self.bucket,
+                Key=key,
+                Fields={"Content-Type": content_type},
+                Conditions=[{"Content-Type": content_type}, ["content-length-range", 1, self.max_bytes]],
+                ExpiresIn=60,
+            )
         except (BotoCoreError, ClientError):
-            log.exception("PutObject gagal untuk %s", key)
-            raise PlaygroundError("Upload ke S3 gagal. Cek izin s3:PutObject di IAM role.", 502)
-        return name, ops + [self._op("PutObject", f"Key={key} ({len(data)} byte)")]
+            log.exception("generate_presigned_post gagal untuk %s", key)
+            raise PlaygroundError("Tidak bisa membuat izin upload. Cek IAM role di EC2.", 502)
+        return name, post, ops + [self._op("GeneratePresignedPost", f"Key={key}, maks {size} byte, berlaku 60 detik. Upload dikirim browser langsung ke S3.")]
 
     def delete(self, visitor: str, name: str):
         name = secure_filename(name or "")

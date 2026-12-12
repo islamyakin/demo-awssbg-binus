@@ -48,7 +48,6 @@ def load_config(env=os.environ) -> dict:
         "PLAYGROUND_MAX_FILES": int(env.get("PLAYGROUND_MAX_FILES", "5")),
         "PLAYGROUND_MAX_BYTES": int(env.get("PLAYGROUND_MAX_BYTES", "1000000")),
         "PLAYGROUND_URL_EXPIRES": int(env.get("PLAYGROUND_URL_EXPIRES", "300")),
-        "MAX_CONTENT_LENGTH": 1_200_000,  # sedikit di atas batas file, supaya request raksasa ditolak sebelum dibaca
         "SESSION_COOKIE_HTTPONLY": True,
         "SESSION_COOKIE_SAMESITE": "Lax",
     }

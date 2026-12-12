@@ -44,6 +44,10 @@ class FakeS3:
         items = [{"Key": k, "Size": len(v["Body"]), "LastModified": v["LastModified"]} for k, v in sorted(self.objects.items()) if k.startswith(Prefix)]
         return {"Contents": items[:MaxKeys]}
 
+    def generate_presigned_post(self, Bucket, Key, Fields, Conditions, ExpiresIn):
+        self.last_post = dict(Bucket=Bucket, Key=Key, Fields=Fields, Conditions=Conditions, ExpiresIn=ExpiresIn)
+        return {"url": f"https://{Bucket}.s3.amazonaws.com/", "fields": {"key": Key, **Fields, "policy": "p", "x-amz-signature": "s"}}
+
     def delete_object(self, Bucket, Key):
         self.objects.pop(Key, None)
 

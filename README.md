@@ -87,12 +87,19 @@ Di bawah form ada tombol "Batalkan pendaftaran". Pengunjung mengisi email, lalu 
 
 ## S3 playground
 
-Bagian "Coba S3 langsung" di halaman: upload file kecil ke bucket, lihat daftar, unduh lewat presigned URL, dan hapus, sambil menampilkan panggilan S3 yang terjadi (`ListObjectsV2`, `PutObject`, `GeneratePresignedUrl`, `DeleteObject`). Semua lewat IAM role instance.
+Bagian "Coba S3 langsung" di halaman: upload file kecil ke bucket, lihat daftar, unduh lewat presigned URL, dan hapus, sambil menampilkan panggilan S3 yang terjadi.
+
+**Upload langsung ke S3, tidak lewat app.** Alurnya dua langkah:
+
+1. Browser meminta izin ke `POST /playground/upload-url` (nama dan ukuran file). App memeriksa jenis, ukuran, dan jumlah file, lalu memberi presigned POST yang ditandatangani dengan IAM role.
+2. Browser mengirim file langsung ke `https://<bucket>.s3.<region>.amazonaws.com/`. Policy yang dipaksa S3: key harus persis `playground/<id>/<nama>`, Content-Type harus persis yang ditentukan server, ukuran 1 byte sampai batas, dan izin berlaku 60 detik.
+
+Karena itu bucket punya CORS untuk POST dari origin situs (`site_origins` di Terraform, ditambah DNS name ALB), dan CSP `connect-src` hanya mengizinkan bucket ini. Isi file tidak pernah masuk ke instance.
 
 1. Tiap browser punya prefix sendiri (`playground/<id acak dari cookie sesi>/`) dan hanya melihat filenya.
 2. Maks 5 file, 1 MB per file, hanya png, jpg, gif, webp, txt, pdf. Content-Type ditentukan server dari ekstensi, dan unduhan dipaksa `attachment`.
 3. Role hanya boleh menulis dan menghapus di `playground/*`, dan Terraform memasang lifecycle rule yang menghapus file di prefix itu setelah 1 hari.
-4. Upload dan hapus dibatasi per IP (`RATE_LIMIT_PLAYGROUND`).
+4. Permintaan izin upload dan hapus dibatasi per IP (`RATE_LIMIT_PLAYGROUND`).
 
 ## Rate limit
 

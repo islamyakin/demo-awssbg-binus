@@ -179,20 +179,21 @@ def pg_list():
     return _pg_json(files=files, ops=ops, bucket=pg.bucket, limits={"files": pg.max_files, "bytes": pg.max_bytes})
 
 
-@bp.post("/playground/files")
-def pg_upload():
+@bp.post("/playground/upload-url")
+def pg_upload_url():
+    """Beri browser izin untuk mengunggah satu file langsung ke S3. File itu sendiri tidak pernah lewat app."""
     if (limited := _pg_limited()) is not None:
         return limited
     pg = current_app.extensions["playground"]
-    f = request.files.get("file")
-    if f is None:
-        return jsonify(ok=False, message="Pilih file dulu."), 400
     try:
-        name, ops = pg.upload(_visitor(), f.filename, f.read(pg.max_bytes + 1))
-        files, more = pg.list(_visitor())
+        size = int(request.form.get("size", "0"))
+    except ValueError:
+        size = 0
+    try:
+        name, post, ops = pg.upload_ticket(_visitor(), request.form.get("name", ""), size)
     except PlaygroundError as e:
         return _pg_error(e)
-    return _pg_json(message=f"{name} terunggah ke S3.", files=files, ops=ops + more)
+    return _pg_json(name=name, url=post["url"], fields=post["fields"], ops=ops)
 
 
 @bp.post("/playground/files/delete")

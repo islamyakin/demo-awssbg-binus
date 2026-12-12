@@ -20,7 +20,6 @@ ERRORS = {
     400: "Permintaan tidak valid. Muat ulang halaman lalu coba lagi.",
     404: "Halaman tidak ditemukan.",
     405: "Metode tidak diizinkan.",
-    413: "File terlalu besar.",
 }
 
 
@@ -57,7 +56,9 @@ def create_app(overrides: dict | None = None) -> Flask:
         # data: di img-src untuk ikon CSS kecil bawaan kit tampilan (mask dan panah). Script, style dan font tetap 'self'.
         resp.headers.setdefault(
             "Content-Security-Policy",
-            "default-src 'self'; img-src 'self' data: https://*.amazonaws.com; frame-ancestors 'none'",
+            "default-src 'self'; img-src 'self' data: https://*.amazonaws.com; "
+            # Upload playground dikirim browser langsung ke bucket ini (presigned POST).
+            f"connect-src 'self' https://{app.config['BUCKET']}.s3.{app.config['AWS_REGION']}.amazonaws.com; frame-ancestors 'none'",
         )
         return resp
 

@@ -173,9 +173,41 @@ function Playground({ csrf }) {
     e.target.value = "";
     if (!file) return;
     setBusy(true);
+    // 1. Minta izin ke app (app hanya memeriksa dan menandatangani, file tidak lewat app).
+    const t = new FormData();
+    t.set("name", file.name);
+    t.set("size", String(file.size));
+    const ticket = await call("/playground/upload-url", csrf, { method: "POST", body: t });
+    if (!ticket.ok) {
+      setMsg({ ok: false, message: ticket.message });
+      setBusy(false);
+      return;
+    }
+    // 2. Kirim file langsung dari browser ke S3. Field izin harus ikut, dan file harus field terakhir.
     const body = new FormData();
+    Object.entries(ticket.fields).forEach(([k, v]) => body.set(k, v));
     body.set("file", file);
-    apply(await call("/playground/files", csrf, { method: "POST", body }));
+    let status = 0;
+    let detail = "";
+    try {
+      const r = await fetch(ticket.url, { method: "POST", body });
+      status = r.status;
+      if (!r.ok) detail = ((await r.text()).match(/<Message>(.*?)<\/Message>/) || [])[1] || "";
+    } catch {
+      status = 0;
+    }
+    const direct = { api: "POST langsung dari browser ke S3", detail: `${new URL(ticket.url).host} menjawab ${status || "tidak ada (CORS atau jaringan)"}` };
+    if (status >= 200 && status < 300) {
+      const d = await call("/playground/files", csrf);
+      if (d.ok) {
+        setFiles(d.files);
+        setOps([...ticket.ops, direct, ...d.ops]);
+      }
+      setMsg({ ok: true, message: `${ticket.name} terunggah langsung ke S3.` });
+    } else {
+      setOps([...ticket.ops, direct]);
+      setMsg({ ok: false, message: `Upload ke S3 gagal (${status || "tanpa respons"}). ${detail}` });
+    }
     setBusy(false);
   }
 
@@ -191,7 +223,7 @@ function Playground({ csrf }) {
     <section id="playground" className={`${wrap} py-14`} aria-labelledby="pg-h">
       <h2 id="pg-h" className={h2}>Coba S3 langsung</h2>
       <p className="mt-3 max-w-2xl text-kumo-subtle">
-        Unggah file kecil ke bucket S3 lewat app ini. App memakai IAM role, tanpa access key. File hanya terlihat di browsermu dan dihapus otomatis setelah 1 hari.
+        Unggah file kecil langsung dari browsermu ke bucket S3. App hanya memberi izin sementara (presigned POST), file tidak lewat app. File hanya terlihat di browsermu dan dihapus otomatis setelah 1 hari.
       </p>
       <div className="mt-8 grid gap-6 lg:grid-cols-2">
         <Surface className="space-y-4 rounded-xl p-6">
