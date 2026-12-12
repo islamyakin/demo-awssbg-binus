@@ -1,0 +1,20 @@
+; Zone file untuk Cloudflare: awssbgbinus.web.id
+; Import: Cloudflare dashboard > DNS > Records > Import and Export > Import DNS records.
+; Semua record sengaja DNS only (tidak diproxy), wajib untuk record email.
+$ORIGIN awssbgbinus.web.id.
+$TTL 300
+
+; DKIM Amazon SES (3 CNAME)
+ojwwpazhfrh4rje7t4sbyzmx2eiuowhm._domainkey.awssbgbinus.web.id.	300	IN	CNAME	ojwwpazhfrh4rje7t4sbyzmx2eiuowhm.dkim.amazonses.com.
+yfjyesuei6c3ecymkc5ujv3e3ikfclfu._domainkey.awssbgbinus.web.id.	300	IN	CNAME	yfjyesuei6c3ecymkc5ujv3e3ikfclfu.dkim.amazonses.com.
+2er2j7b52oqyl4rxwa7qkkfvdpcbshb7._domainkey.awssbgbinus.web.id.	300	IN	CNAME	2er2j7b52oqyl4rxwa7qkkfvdpcbshb7.dkim.amazonses.com.
+
+; Custom MAIL FROM event.awssbgbinus.web.id (MX dan SPF)
+event.awssbgbinus.web.id.	300	IN	MX	10 feedback-smtp.ap-southeast-1.amazonses.com.
+event.awssbgbinus.web.id.	300	IN	TXT	"v=spf1 include:amazonses.com ~all"
+
+; DMARC
+_dmarc.awssbgbinus.web.id.	300	IN	TXT	"v=DMARC1; p=none;"
+
+; Opsional, buka komentarnya kalau mau sekalian: hostname situs ke ALB.
+; daftar.awssbgbinus.web.id.	300	IN	CNAME	pendaftaran-alb-2036012702.ap-southeast-1.elb.amazonaws.com.
