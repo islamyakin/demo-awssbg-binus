@@ -29,6 +29,8 @@ write_files:
       SMTP_HOST=email-smtp.${region}.amazonaws.com
       SMTP_PORT=587
       MAIL_FROM=${mail_from}
+      EMAIL_QUEUE_URL=${queue_url}
+      EMAIL_MAX_ATTEMPTS=${max_tries}
   - path: /etc/systemd/system/pendaftaran.service
     defer: true
     content: |
@@ -50,6 +52,28 @@ write_files:
 
       [Install]
       WantedBy=multi-user.target
+  - path: /etc/systemd/system/pendaftaran-worker.service
+    defer: true
+    content: |
+      [Unit]
+      Description=Worker antrean email pendaftaran
+      After=pendaftaran.service network-online.target
+      Wants=network-online.target
+
+      [Service]
+      User=pendaftaran
+      WorkingDirectory=/opt/pendaftaran
+      EnvironmentFile=/etc/pendaftaran.env
+      StateDirectory=pendaftaran
+      NoNewPrivileges=true
+      ProtectSystem=full
+      ExecStartPre=/bin/sleep 5
+      ExecStart=/opt/pendaftaran/venv/bin/flask --app wsgi worker
+      Restart=always
+      RestartSec=5
+
+      [Install]
+      WantedBy=multi-user.target
 
 runcmd:
   # Dipasang di sini, bukan lewat "packages", supaya bisa diulang kalau mirror gagal.
@@ -68,4 +92,4 @@ runcmd:
   - echo "SMTP_PASSWORD=$(/snap/bin/aws ssm get-parameter --name /pendaftaran/smtp-password --with-decryption --query Parameter.Value --output text --region ${region})" >> /etc/pendaftaran.env
   - echo "ADMIN_TOKEN=$(/snap/bin/aws ssm get-parameter --name /pendaftaran/admin-token --with-decryption --query Parameter.Value --output text --region ${region})" >> /etc/pendaftaran.env
   - systemctl daemon-reload
-  - systemctl enable --now pendaftaran
+  - systemctl enable --now pendaftaran pendaftaran-worker

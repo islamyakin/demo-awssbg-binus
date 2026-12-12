@@ -273,6 +273,8 @@ locals {
     region    = var.region
     app_hash  = local.app_hash
     mail_from = local.mail_from
+    queue_url = aws_sqs_queue.email.url
+    max_tries = local.email_max_attempts
   })
 }
 
@@ -310,6 +312,7 @@ resource "aws_instance" "web" {
     aws_ssm_parameter.smtp_user,
     aws_ssm_parameter.smtp_password,
     aws_ssm_parameter.admin_token,
+    aws_iam_role_policy.email_queue,
     aws_route_table_association.public,
   ]
 }
@@ -397,6 +400,45 @@ resource "aws_iam_role_policy" "read_smtp_params" {
   name   = "read-smtp-params"
   role   = aws_iam_role.web.id
   policy = data.aws_iam_policy_document.read_smtp_params.json
+}
+
+# ---------- Antrean email (SQS) untuk playground email ----------
+
+locals {
+  email_max_attempts = 3 # harus sama dengan EMAIL_MAX_ATTEMPTS di app
+}
+
+# Pesan yang gagal diproses sebanyak maxReceiveCount dipindah SQS ke sini, supaya tidak berputar selamanya.
+resource "aws_sqs_queue" "email_dlq" {
+  name                      = "pendaftaran-email-dlq"
+  message_retention_seconds = 345600 # 4 hari
+  sqs_managed_sse_enabled   = true
+}
+
+resource "aws_sqs_queue" "email" {
+  name                       = "pendaftaran-email"
+  visibility_timeout_seconds = 30 # lebih panjang dari timeout SMTP 10 detik
+  message_retention_seconds  = 86400
+  receive_wait_time_seconds  = 20 # long polling
+  sqs_managed_sse_enabled    = true
+
+  redrive_policy = jsonencode({
+    deadLetterTargetArn = aws_sqs_queue.email_dlq.arn
+    maxReceiveCount     = local.email_max_attempts
+  })
+}
+
+data "aws_iam_policy_document" "email_queue" {
+  statement {
+    actions   = ["sqs:SendMessage", "sqs:ReceiveMessage", "sqs:DeleteMessage", "sqs:GetQueueAttributes"]
+    resources = [aws_sqs_queue.email.arn]
+  }
+}
+
+resource "aws_iam_role_policy" "email_queue" {
+  name   = "email-queue"
+  role   = aws_iam_role.web.id
+  policy = data.aws_iam_policy_document.email_queue.json
 }
 
 # ---------- Application Load Balancer (HTTPS) ----------

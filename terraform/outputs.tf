@@ -17,3 +17,8 @@ output "admin_token" {
   value       = random_password.admin_token.result
   sensitive   = true
 }
+
+output "email_queue_url" {
+  description = "Antrean SQS untuk playground email."
+  value       = aws_sqs_queue.email.url
+}

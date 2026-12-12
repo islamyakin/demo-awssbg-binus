@@ -9,6 +9,12 @@ mock_provider "aws" {
   mock_resource "aws_lb_target_group" {
     defaults = { arn = "arn:aws:elasticloadbalancing:ap-southeast-1:123456789012:targetgroup/pendaftaran-web/73e2d6bc24d8a067" }
   }
+  mock_resource "aws_sqs_queue" {
+    defaults = {
+      arn = "arn:aws:sqs:ap-southeast-1:123456789012:pendaftaran-email"
+      url = "https://sqs.ap-southeast-1.amazonaws.com/123456789012/pendaftaran-email"
+    }
+  }
   mock_data "aws_availability_zones" {
     defaults = { names = ["ap-southeast-1a", "ap-southeast-1b"] }
   }
@@ -146,6 +152,25 @@ run "cloud_config_valid_dan_kode_app_ikut_diunggah" {
   assert {
     condition     = strcontains(join("\n", yamldecode(aws_instance.web.user_data).runcmd), "/pendaftaran/admin-token") && length(one(data.aws_iam_policy_document.read_smtp_params.statement).resources) == 3
     error_message = "instance harus membaca token admin dari SSM, dan hanya tiga parameter itu"
+  }
+  assert {
+    condition     = jsondecode(aws_sqs_queue.email.redrive_policy).maxReceiveCount == 3 && aws_sqs_queue.email.sqs_managed_sse_enabled && aws_sqs_queue.email_dlq.sqs_managed_sse_enabled
+    error_message = "antrean harus punya DLQ setelah 3 percobaan dan terenkripsi"
+  }
+  assert {
+    condition = (
+      toset(one(data.aws_iam_policy_document.email_queue.statement).actions) == toset(["sqs:SendMessage", "sqs:ReceiveMessage", "sqs:DeleteMessage", "sqs:GetQueueAttributes"]) &&
+      one(data.aws_iam_policy_document.email_queue.statement).resources == toset([aws_sqs_queue.email.arn])
+    )
+    error_message = "role EC2 hanya boleh empat aksi SQS dan hanya di antrean email"
+  }
+  assert {
+    condition = (
+      strcontains(yamldecode(aws_instance.web.user_data).write_files[0].content, "EMAIL_QUEUE_URL=https://sqs.") &&
+      length([for f in yamldecode(aws_instance.web.user_data).write_files : f if f.path == "/etc/systemd/system/pendaftaran-worker.service"]) == 1 &&
+      strcontains(join("\n", yamldecode(aws_instance.web.user_data).runcmd), "enable --now pendaftaran pendaftaran-worker")
+    )
+    error_message = "worker email harus punya service systemd dan ikut dinyalakan"
   }
   assert {
     condition     = aws_ssm_parameter.smtp_password.type == "SecureString" && aws_ssm_parameter.smtp_user.type == "SecureString"
