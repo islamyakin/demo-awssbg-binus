@@ -20,6 +20,7 @@ app/
   ratelimit.py  batas percobaan daftar per fingerprint dan per IP
   mail.py       email konfirmasi (HTML, poster tertanam) dan link pembatalan lewat SMTP (Amazon SES)
   playground.py S3 playground: upload, list, hapus file per pengunjung
+  emailqueue.py playground email: pembungkus SQS dan worker (flask worker)
   storage.py    presigned URL poster dari S3
   cli.py        flask export-registrants (CSV untuk panitia)
   templates/    page.html, kerangka tunggal yang memuat bundle React
@@ -52,6 +53,9 @@ Semua lewat environment variable. Contoh ada di `.env.example`.
 | `RATE_LIMIT_PLAYGROUND` | `30` | Batas upload dan hapus playground per IP per jendela |
 | `PLAYGROUND_MAX_FILES`, `PLAYGROUND_MAX_BYTES` | `5`, `1000000` | Maks file per pengunjung dan ukuran per file |
 | `EVENT_WHEN`, `EVENT_WHERE` | sesuai poster | Jadwal dan tempat di email konfirmasi |
+| `EMAIL_QUEUE_URL` | kosong | URL antrean SQS untuk playground email. Kosong berarti playground email mati |
+| `EMAIL_MAX_ATTEMPTS` | `3` | Harus sama dengan `maxReceiveCount` di redrive SQS |
+| `RATE_LIMIT_EMAILPG_IP`, `_FP`, `_TO` | `10`, `3`, `1` | Batas playground email per IP, per fingerprint, dan per penerima |
 | `RATE_LIMIT_IP` | `60` | Maks percobaan per IP per jendela (0 = mati). Longgar karena satu WiFi kampus dipakai banyak orang |
 | `BEHIND_HTTPS_PROXY` | kosong | `1` kalau di belakang load balancer yang mengakhiri TLS: percaya `X-Forwarded-*` dan cookie hanya lewat HTTPS |
 | `DATABASE_URL` | `sqlite:///pendaftaran.db` | Untuk MySQL: `mysql+pymysql://user:pass@host:3306/pendaftaran` |

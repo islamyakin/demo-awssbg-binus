@@ -40,6 +40,13 @@ def load_config(env=os.environ) -> dict:
         "RATE_WINDOW_SECONDS": int(env.get("RATE_WINDOW_SECONDS", "600")),
         "RATE_LIMIT_FINGERPRINT": int(env.get("RATE_LIMIT_FINGERPRINT", "5")),
         "RATE_LIMIT_IP": int(env.get("RATE_LIMIT_IP", "60")),
+        # Playground email: email dikirim lewat antrean SQS dan diproses worker (flask worker).
+        # Kosongkan EMAIL_QUEUE_URL untuk mematikannya. EMAIL_MAX_ATTEMPTS harus sama dengan maxReceiveCount di redrive SQS.
+        "EMAIL_QUEUE_URL": env.get("EMAIL_QUEUE_URL", ""),
+        "EMAIL_MAX_ATTEMPTS": int(env.get("EMAIL_MAX_ATTEMPTS", "3")),
+        "RATE_LIMIT_EMAILPG_IP": int(env.get("RATE_LIMIT_EMAILPG_IP", "10")),
+        "RATE_LIMIT_EMAILPG_FP": int(env.get("RATE_LIMIT_EMAILPG_FP", "3")),
+        "RATE_LIMIT_EMAILPG_TO": int(env.get("RATE_LIMIT_EMAILPG_TO", "1")),
         # Token untuk endpoint uji email (/admin/test-email). Kosong berarti endpoint mati (404).
         "ADMIN_TOKEN": env.get("ADMIN_TOKEN", ""),
         "RATE_LIMIT_ADMIN": int(env.get("RATE_LIMIT_ADMIN", "10")),

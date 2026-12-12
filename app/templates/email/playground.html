@@ -1,0 +1,29 @@
+{% extends "email/_layout.html" %}
+{% block hero %}
+{% if has_poster %}
+<tr><td style="padding:0;line-height:0;"><img src="cid:poster" width="600" alt="Poster {{ title }}" style="display:block;width:100%;height:auto;border:0;"></td></tr>
+{% endif %}
+{% endblock %}
+{% block body %}
+<h1 style="margin:0 0 8px;font-size:24px;line-height:1.3;color:#0b1f3a;">Email ini lewat antrean</h1>
+<p style="margin:0 0 20px;font-size:15px;line-height:1.6;color:#2b3a52;">
+  Kamu mengirimnya dari playground email. Aplikasi memasukkan pesan ke Amazon SQS, lalu worker mengambilnya dan mengirimnya lewat SES.
+</p>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 24px;background:#0b1f3a;border-radius:10px;">
+  <tr><td style="padding:16px 20px;font-size:14px;line-height:1.6;color:#ffffff;">
+    <div><span style="color:#ff9900;font-weight:700;">Masuk antrean</span> &nbsp; {{ enqueued }} WIB</div>
+    <div><span style="color:#ff9900;font-weight:700;">Dikirim worker</span> &nbsp; {{ sent }} WIB</div>
+    <div><span style="color:#ff9900;font-weight:700;">Selisih</span> &nbsp; {{ delay }} detik</div>
+    <div><span style="color:#ff9900;font-weight:700;">Percobaan ke</span> &nbsp; {{ attempts }}</div>
+    <div style="margin-top:6px;font-family:Menlo,Consolas,monospace;font-size:12px;color:#9fb3cf;">job {{ job_id }}</div>
+  </td></tr>
+</table>
+{% if site_url %}
+<table role="presentation" cellpadding="0" cellspacing="0"><tr>
+  <td style="background:#ff9900;border-radius:8px;"><a href="{{ site_url }}" style="display:inline-block;padding:13px 26px;font-size:15px;font-weight:700;color:#0b1f3a;text-decoration:none;">Kembali ke halaman acara</a></td>
+</tr></table>
+{% endif %}
+{% endblock %}
+{% block footer %}
+<div style="margin-bottom:10px;">Email uji satu kali. Kamu tidak terdaftar di acara apa pun karena email ini.</div>
+{% endblock %}

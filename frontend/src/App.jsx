@@ -34,6 +34,7 @@ function Nav() {
           <Link variant="plain" href="#topik">Topik</Link>
           <Link variant="plain" href="#sesi">Sesi</Link>
           <Link variant="plain" href="#playground">Playground S3</Link>
+          <Link variant="plain" href="#email-playground">Playground email</Link>
           <Link variant="plain" href="#daftar">Daftar</Link>
         </nav>
       </div>
@@ -298,6 +299,111 @@ function Playground({ csrf }) {
   );
 }
 
+const sec = (a, b) => (a && b ? `${((new Date(a) - new Date(b)) / 1000).toFixed(1)} dtk` : "");
+
+function EmailPlayground({ boot }) {
+  const [email, setEmail] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [job, setJob] = useState(null);
+  const [ops, setOps] = useState([]);
+  const [msg, setMsg] = useState(null);
+  const timer = useRef(null);
+
+  useEffect(() => {
+    visitorId(); // mulai hitung fingerprint lebih awal
+    return () => clearTimeout(timer.current);
+  }, []);
+
+  async function poll(id, started) {
+    const d = await call(`/email-playground/jobs/${id}`, boot.csrf);
+    if (!d.ok) return;
+    setJob(d);
+    if (!d.final && Date.now() - started < 90000) timer.current = setTimeout(() => poll(id, started), 1500);
+  }
+
+  async function submit(e) {
+    e.preventDefault();
+    clearTimeout(timer.current);
+    setBusy(true);
+    setMsg(null);
+    setJob(null);
+    const body = new FormData();
+    body.set("email", email);
+    body.set("fingerprint", await visitorId());
+    const d = await call("/email-playground/send", boot.csrf, { method: "POST", body });
+    setBusy(false);
+    if (!d.ok) {
+      setMsg({ ok: false, message: d.message });
+      return;
+    }
+    setOps(d.ops);
+    poll(d.job, Date.now());
+  }
+
+  const steps = job
+    ? [
+        { api: "SendMessage", text: "Masuk antrean SQS", done: true, at: job.created },
+        { api: "ReceiveMessage", text: job.attempts > 1 ? `Worker mengambil pesan (percobaan ${job.attempts} dari ${job.maxAttempts})` : "Worker mengambil pesan", done: !!job.received, at: job.received },
+        { api: "SMTP SES", text: job.error && !job.sent ? `Gagal kirim: ${job.error}` : "Email dikirim lewat SMTP", done: !!job.sent, failed: !!job.error && !job.sent, at: job.sent },
+        { api: "DeleteMessage", text: "Pesan dihapus dari antrean", done: !!job.deleted, at: job.deleted },
+      ]
+    : [];
+
+  return (
+    <section id="email-playground" className={`${wrap} py-14`} aria-labelledby="ep-h">
+      <h2 id="ep-h" className={h2}>Coba kirim email lewat antrean</h2>
+      {!boot.emailQueue ? (
+        <Surface className="mt-8 rounded-xl p-8">
+          <Empty title="Playground email belum aktif" />
+        </Surface>
+      ) : (
+        <div className="mt-8 grid gap-6 lg:grid-cols-2">
+          <Surface className="rounded-xl p-6">
+            <form onSubmit={submit} className="space-y-4">
+              <Input label="Email tujuan" type="email" required maxLength={120} autoComplete="email" inputMode="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+              <Button type="submit" variant="primary" loading={busy}>Kirim email uji</Button>
+              <div role="status" aria-live="polite" className="space-y-3">
+                {msg && <Banner variant="error" icon={<WarningCircle weight="fill" />} description={msg.message} />}
+                {job?.status === "terkirim" && <Banner icon={<CheckCircle weight="fill" />} description={`Email terkirim ke ${job.email}. Cek inbox dan folder spam.`} />}
+                {job?.status === "gagal" && <Banner variant="error" icon={<WarningCircle weight="fill" />} description={`Email gagal dikirim setelah ${job.attempts} percobaan. Pesan dipindah ke dead-letter queue.`} />}
+              </div>
+            </form>
+          </Surface>
+          <Surface className="rounded-xl p-6">
+            <p className="mb-3 text-sm font-medium text-kumo-default">Jalur pesan</p>
+            {steps.length === 0 ? (
+              <Text variant="secondary" size="sm">Belum ada pesan.</Text>
+            ) : (
+              <ol className="space-y-3">
+                {steps.map((st, i) => (
+                  <li key={st.api} className="flex items-start gap-3">
+                    {st.failed ? (
+                      <WarningCircle weight="fill" className="mt-0.5 shrink-0 text-kumo-danger" size={20} />
+                    ) : st.done ? (
+                      <CheckCircle weight="fill" className="mt-0.5 shrink-0 text-kumo-success" size={20} />
+                    ) : (
+                      <span className="mt-1 h-4 w-4 shrink-0 animate-pulse rounded-full border-2 border-kumo-line" aria-hidden="true" />
+                    )}
+                    <div className="min-w-0">
+                      <p className="text-sm text-kumo-default">{st.text}</p>
+                      <p className="font-mono text-xs text-kumo-subtle">
+                        {st.api}
+                        {st.at ? ` · +${sec(st.at, job.created) || "0.0 dtk"}` : ""}
+                      </p>
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            )}
+            {job && job.depth != null && !job.final && <p className="mt-4 font-mono text-xs text-kumo-subtle">Pesan menunggu di antrean: {job.depth}</p>}
+            {ops.length > 0 && <p className="mt-4 break-all font-mono text-xs text-kumo-subtle">{ops[0].detail}</p>}
+          </Surface>
+        </div>
+      )}
+    </section>
+  );
+}
+
 function CancelPage({ cancel, csrf }) {
   const [state, setState] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -466,6 +572,7 @@ export default function App({ boot }) {
           <Topics />
           <Sesi />
           <Playground csrf={boot.csrf} />
+          <EmailPlayground boot={boot} />
           <Demo />
           <Form boot={boot} />
         </main>

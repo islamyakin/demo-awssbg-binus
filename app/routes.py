@@ -5,16 +5,18 @@ import hmac
 import logging
 import re
 import uuid
+from datetime import datetime, timedelta, timezone
 from math import ceil
 
 from flask import Blueprint, abort, current_app, flash, get_flashed_messages, jsonify, redirect, render_template, request, session, url_for
 from flask_wtf.csrf import generate_csrf
+from botocore.exceptions import BotoCoreError, ClientError
 from itsdangerous import BadSignature, URLSafeTimedSerializer
 from sqlalchemy.exc import IntegrityError
 
 from . import ratelimit
 from .mail import send_cancel_link, send_confirmation
-from .models import Registrant, db
+from .models import EmailJob, Registrant, db
 from .playground import PlaygroundError
 
 log = logging.getLogger(__name__)
@@ -34,7 +36,8 @@ def _page(status: int = 200):
     total = db.session.scalar(db.select(db.func.count(Registrant.id)))
     flashes = [list(m) for m in get_flashed_messages(with_categories=True)]
     return render_page(
-        {"posterUrl": poster_url, "posterError": poster_error, "total": total, "csrf": generate_csrf(), "flashes": flashes},
+        {"posterUrl": poster_url, "posterError": poster_error, "total": total, "csrf": generate_csrf(), "flashes": flashes,
+         "emailQueue": current_app.extensions["email_queue"].enabled and bool(current_app.config.get("SMTP_HOST"))},
         status,
     )
 
@@ -208,6 +211,64 @@ def pg_delete():
     except PlaygroundError as e:
         return _pg_error(e)
     return _pg_json(message="File dihapus dari S3.", files=files, ops=ops + more)
+
+
+# ---------- Playground email: kirim lewat antrean SQS ----------
+
+def _iso(d):
+    if d is None:
+        return None
+    return (d if d.tzinfo else d.replace(tzinfo=timezone.utc)).isoformat()
+
+
+@bp.post("/email-playground/send")
+def emailpg_send():
+    """Masukkan satu email uji ke antrean SQS. Yang mengirim email nanti worker, bukan request ini."""
+    cfg = current_app.config
+    queue = current_app.extensions["email_queue"]
+    if not queue.enabled or not cfg.get("SMTP_HOST"):
+        return jsonify(ok=False, message="Playground email belum aktif."), 503
+    email = request.form.get("email", "").strip().lower()
+    if not EMAIL_RE.fullmatch(email) or len(email) > 120:
+        return jsonify(ok=False, message="Tulis email yang pakai @."), 400
+    # Batas per IP, per fingerprint (kalau valid), dan per penerima, supaya form ini tidak bisa dipakai membanjiri inbox orang.
+    rules = [
+        (f"epi:{request.remote_addr}", cfg["RATE_LIMIT_EMAILPG_IP"]),
+        (f"ept:{hashlib.sha256(email.encode()).hexdigest()[:32]}", cfg["RATE_LIMIT_EMAILPG_TO"]),
+    ]
+    fingerprint = request.form.get("fingerprint", "").strip().lower()
+    if FINGERPRINT_RE.fullmatch(fingerprint):
+        rules.append((f"epf:{fingerprint}", cfg["RATE_LIMIT_EMAILPG_FP"]))
+    wait = ratelimit.hit(rules, cfg["RATE_WINDOW_SECONDS"])
+    if wait:
+        return jsonify(ok=False, message=f"Terlalu banyak percobaan atau email itu baru saja dikirimi. Coba lagi sekitar {ceil(wait / 60)} menit lagi."), 429, {"Retry-After": str(wait)}
+    db.session.execute(db.delete(EmailJob).where(EmailJob.created_at < datetime.now(timezone.utc) - timedelta(days=1)))
+    job = EmailJob(id=uuid.uuid4().hex, email=email)
+    db.session.add(job)
+    db.session.commit()
+    try:
+        message_id = queue.send({"job": job.id, "to": email, "site_url": request.url_root.rstrip("/") + "/"})
+    except (BotoCoreError, ClientError):
+        log.exception("SendMessage gagal untuk job %s", job.id)
+        job.status, job.error = "gagal", "SendMessage ke SQS gagal"
+        db.session.commit()
+        return jsonify(ok=False, message="Tidak bisa memasukkan pesan ke antrean. Cek izin sqs:SendMessage di IAM role."), 502
+    ops = [{"api": "SendMessage", "detail": f"Queue={queue.name} MessageId={message_id}", "ok": True}]
+    return jsonify(ok=True, job=job.id, queue=queue.name, ops=ops, message="Masuk antrean.")
+
+
+@bp.get("/email-playground/jobs/<job_id>")
+def emailpg_job(job_id):
+    job = db.session.get(EmailJob, job_id) if len(job_id) == 32 else None
+    if job is None:
+        return jsonify(ok=False, message="Job tidak ditemukan."), 404
+    final = job.status == "gagal" or job.deleted_at is not None
+    return jsonify(
+        ok=True, id=job.id, email=_mask(job.email), status=job.status, attempts=job.attempts, error=job.error,
+        maxAttempts=current_app.config["EMAIL_MAX_ATTEMPTS"], created=_iso(job.created_at), received=_iso(job.received_at),
+        sent=_iso(job.sent_at), deleted=_iso(job.deleted_at), final=final,
+        depth=None if final else current_app.extensions["email_queue"].depth(),
+    )
 
 
 @bp.post("/admin/test-email")

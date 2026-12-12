@@ -6,6 +6,7 @@ import pytest
 
 from app import create_app
 from app.models import db
+from app.emailqueue import EmailQueue
 from app.playground import Playground
 
 
@@ -59,6 +60,37 @@ def Bucket_name(params):
     return params["Bucket"]
 
 
+class FakeSQS:
+    """Antrean di memori: menghitung berapa kali pesan diterima dan memindahkannya ke DLQ setelah 3 kali, seperti redrive SQS."""
+
+    def __init__(self, max_receive=3):
+        self.q, self.counts, self.dlq, self.n, self.max_receive = [], {}, [], 0, max_receive
+
+    def send_message(self, QueueUrl, MessageBody):
+        self.n += 1
+        m = {"MessageId": f"m{self.n}", "Body": MessageBody, "ReceiptHandle": f"r{self.n}"}
+        self.q.append(m)
+        self.counts[m["MessageId"]] = 0
+        return {"MessageId": m["MessageId"]}
+
+    def receive_message(self, QueueUrl, MaxNumberOfMessages, WaitTimeSeconds, AttributeNames):
+        out = []
+        for m in list(self.q)[:MaxNumberOfMessages]:
+            self.counts[m["MessageId"]] += 1
+            if self.counts[m["MessageId"]] > self.max_receive:
+                self.q.remove(m)
+                self.dlq.append(m)
+                continue
+            out.append({**m, "Attributes": {"ApproximateReceiveCount": str(self.counts[m["MessageId"]])}})
+        return {"Messages": out}
+
+    def delete_message(self, QueueUrl, ReceiptHandle):
+        self.q = [m for m in self.q if m["ReceiptHandle"] != ReceiptHandle]
+
+    def get_queue_attributes(self, QueueUrl, AttributeNames):
+        return {"Attributes": {"ApproximateNumberOfMessages": str(len(self.q))}}
+
+
 def boot(resp):
     """Data yang dikirim server ke halaman React, dari <script id="boot">."""
     m = re.search(rb'<script id="boot" type="application/json">(.*?)</script>', resp.data, re.S)
@@ -70,6 +102,7 @@ def app():
     app = create_app({"TESTING": True, "SECRET_KEY": "test", "SQLALCHEMY_DATABASE_URI": "sqlite://", "WTF_CSRF_ENABLED": False})
     app.extensions["poster_store"] = FakeStore()
     app.extensions["playground"] = Playground(FakeS3(), "bkt", max_files=3, max_bytes=1000, url_expires=300)
+    app.extensions["email_queue"] = EmailQueue(FakeSQS(), "https://sqs.ap-southeast-1.amazonaws.com/123456789012/pendaftaran-email")
     yield app
     with app.app_context():
         db.session.remove()

@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import logging
 
+import boto3
+
 from flask import Flask, jsonify, request
 from flask_wtf.csrf import CSRFProtect
 from werkzeug.exceptions import HTTPException
@@ -11,6 +13,7 @@ from .cli import register_cli
 from .config import load_config
 from .models import db
 from .routes import bp, render_page
+from .emailqueue import EmailQueue
 from .playground import Playground
 from .storage import PosterStore
 
@@ -43,6 +46,10 @@ def create_app(overrides: dict | None = None) -> Flask:
         app.config["PLAYGROUND_MAX_FILES"],
         app.config["PLAYGROUND_MAX_BYTES"],
         app.config["PLAYGROUND_URL_EXPIRES"],
+    )
+    app.extensions["email_queue"] = EmailQueue(
+        boto3.client("sqs", region_name=app.config["AWS_REGION"]) if app.config["EMAIL_QUEUE_URL"] else None,
+        app.config["EMAIL_QUEUE_URL"],
     )
     app.register_blueprint(bp)
     # Endpoint admin memakai token di header, bukan cookie sesi, jadi CSRF tidak berlaku untuknya.
