@@ -15,7 +15,7 @@ variable "certificate_arn" {
 }
 
 variable "instance_type" {
-  description = "Tipe instance x86_64. AMI Amazon Linux 2023 yang dipakai versi x86_64."
+  description = "Tipe instance x86_64. AMI Ubuntu 24.04 yang dipakai versi x86_64 (amd64)."
   type        = string
   default     = "t3.micro"
 }

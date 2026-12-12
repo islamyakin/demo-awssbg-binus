@@ -10,8 +10,8 @@ mock_provider "aws" {
   mock_data "aws_availability_zones" {
     defaults = { names = ["ap-southeast-1a", "ap-southeast-1b"] }
   }
-  mock_data "aws_ssm_parameter" {
-    defaults = { value = "ami-0123456789abcdef0" }
+  mock_data "aws_ami" {
+    defaults = { id = "ami-0123456789abcdef0" }
   }
   mock_data "aws_iam_policy_document" {
     defaults = { json = "{\"Version\":\"2012-10-17\",\"Statement\":[]}" }
@@ -101,6 +101,10 @@ run "cloud_config_valid_dan_kode_app_ikut_diunggah" {
   assert {
     condition     = length(aws_lb.web.subnets) == 2 && strcontains(yamldecode(aws_instance.web.user_data).write_files[0].content, "BEHIND_HTTPS_PROXY=1")
     error_message = "ALB harus di dua subnet dan app harus tahu ia di belakang proxy HTTPS"
+  }
+  assert {
+    condition     = contains(yamldecode(aws_instance.web.user_data).users, "default") && !strcontains(aws_instance.web.user_data, "ec2-user")
+    error_message = "user default (ubuntu) harus tetap dibuat supaya SSH bisa dipakai"
   }
   assert {
     condition     = !strcontains(aws_instance.web.user_data, aws_iam_access_key.smtp.ses_smtp_password_v4)

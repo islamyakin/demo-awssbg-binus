@@ -67,7 +67,7 @@ Tes tidak menyentuh AWS. Database memakai SQLite di memory.
 
 ## Deploy dengan Terraform
 
-Satu `terraform apply` membuat semuanya: `pendaftaran-vpc` dengan public subnet, internet gateway, `alb-sg`, `web-sg`, bucket S3 private, IAM role dengan instance profile, satu EC2 Amazon Linux 2023, dan Application Load Balancer dengan HTTPS. Kode app diunggah ke bucket oleh Terraform sendiri (satu object per file), lalu instance mengunduhnya lewat IAM role saat boot lewat cloud-config. Database tetap SQLite, RDS tidak dibuat.
+Satu `terraform apply` membuat semuanya: `pendaftaran-vpc` dengan public subnet, internet gateway, `alb-sg`, `web-sg`, bucket S3 private, IAM role dengan instance profile, satu EC2 Ubuntu 24.04 LTS, dan Application Load Balancer dengan HTTPS. Kode app diunggah ke bucket oleh Terraform sendiri (satu object per file), lalu instance mengunduhnya lewat IAM role saat boot lewat cloud-config. Database tetap SQLite, RDS tidak dibuat.
 
 Email konfirmasi dikirim lewat SMTP Amazon SES dari `noreply@ended.web.id`. Terraform membuat IAM user khusus SMTP yang hanya boleh `ses:SendRawEmail` dari alamat itu, menyimpan kredensialnya di SSM Parameter Store (SecureString), dan instance membacanya lewat IAM role saat boot, jadi password tidak ada di User data. Domain `ended.web.id` harus sudah terverifikasi di SES pada region yang sama dengan `region`, karena password SMTP dihitung per region. Kalau akun SES masih sandbox, email hanya bisa dikirim ke alamat yang sudah diverifikasi. Password SMTP ikut tersimpan di state Terraform.
 
@@ -88,7 +88,7 @@ Setelah apply, tunggu sekitar 2 menit sampai target di ALB `healthy`. Lalu arahk
 
 
 1. Poster. Isi `poster_file` dengan path PNG supaya ikut di-upload ke `poster/tech-talk-201.png`. Kalau dikosongkan, upload sendiri dengan perintah di output `upload_poster`. Tanpa poster, halaman tetap jalan dan menampilkan pesan.
-2. SSH. Port 22 tertutup kecuali `ssh_cidr` diisi (contoh `203.0.113.7/32`), dan `key_name` perlu key pair yang sudah ada.
+2. SSH. Port 22 tertutup kecuali `ssh_cidr` diisi (contoh `203.0.113.7/32`), dan `key_name` perlu key pair yang sudah ada. Login sebagai user `ubuntu`.
 3. Update app. Ubah kodenya lalu `terraform apply` lagi. Instance diganti (public IP berubah) karena User data hanya jalan sekali saat boot.
 4. Cleanup. `terraform destroy` menghapus semuanya, termasuk isi bucket.
 

@@ -15,9 +15,19 @@ data "aws_availability_zones" "available" {
   state = "available"
 }
 
-# AMI Amazon Linux 2023 terbaru, dibaca dari SSM Parameter Store milik AWS.
-data "aws_ssm_parameter" "al2023" {
-  name = "/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64"
+# AMI Ubuntu 24.04 LTS terbaru (x86_64) dari Canonical.
+data "aws_ami" "ubuntu" {
+  owners      = ["099720109477"] # Canonical
+  most_recent = true
+
+  filter {
+    name   = "name"
+    values = ["ubuntu/images/hvm-ssd-gp3/ubuntu-noble-24.04-amd64-server-*"]
+  }
+  filter {
+    name   = "virtualization-type"
+    values = ["hvm"]
+  }
 }
 
 # ---------- VPC ----------
@@ -99,7 +109,7 @@ resource "aws_vpc_security_group_ingress_rule" "ssh" {
   cidr_ipv4         = var.ssh_cidr
 }
 
-# Instance butuh keluar untuk dnf, pip, dan S3.
+# Instance butuh keluar untuk apt, snap, pip, dan S3.
 resource "aws_vpc_security_group_egress_rule" "all" {
   security_group_id = aws_security_group.web.id
   ip_protocol       = "-1"
@@ -226,7 +236,7 @@ locals {
 }
 
 resource "aws_instance" "web" {
-  ami                    = data.aws_ssm_parameter.al2023.value
+  ami                    = data.aws_ami.ubuntu.id
   instance_type          = var.instance_type
   subnet_id              = aws_subnet.public.id
   vpc_security_group_ids = [aws_security_group.web.id]

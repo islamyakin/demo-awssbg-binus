@@ -1,13 +1,16 @@
 #cloud-config
 # app-hash: ${app_hash}
+package_update: true
 packages:
   - python3-pip
+  - python3-venv
 
 users:
+  - default # tanpa baris ini user ubuntu (untuk SSH) tidak dibuat
   - name: pendaftaran
     system: true
     homedir: /opt/pendaftaran
-    shell: /sbin/nologin
+    shell: /usr/sbin/nologin
 
 write_files:
   - path: /etc/pendaftaran.env
@@ -46,14 +49,17 @@ write_files:
       WantedBy=multi-user.target
 
 runcmd:
-  - aws s3 sync s3://${bucket}/deploy/ /opt/pendaftaran --region ${region}
+  # Ubuntu tidak membawa AWS CLI.
+  - snap wait system seed.loaded
+  - snap install aws-cli --classic
+  - /snap/bin/aws s3 sync s3://${bucket}/deploy/ /opt/pendaftaran --region ${region}
   - python3 -m venv /opt/pendaftaran/venv
   - /opt/pendaftaran/venv/bin/pip install --no-cache-dir -r /opt/pendaftaran/requirements.txt
   - chown -R root:root /opt/pendaftaran
   # SECRET_KEY dibuat di instance, tidak ikut di User data.
   - echo "SECRET_KEY=$(openssl rand -hex 32)" >> /etc/pendaftaran.env
   # Kredensial SMTP dibaca dari SSM Parameter Store lewat IAM role.
-  - echo "SMTP_USER=$(aws ssm get-parameter --name /pendaftaran/smtp-user --with-decryption --query Parameter.Value --output text --region ${region})" >> /etc/pendaftaran.env
-  - echo "SMTP_PASSWORD=$(aws ssm get-parameter --name /pendaftaran/smtp-password --with-decryption --query Parameter.Value --output text --region ${region})" >> /etc/pendaftaran.env
+  - echo "SMTP_USER=$(/snap/bin/aws ssm get-parameter --name /pendaftaran/smtp-user --with-decryption --query Parameter.Value --output text --region ${region})" >> /etc/pendaftaran.env
+  - echo "SMTP_PASSWORD=$(/snap/bin/aws ssm get-parameter --name /pendaftaran/smtp-password --with-decryption --query Parameter.Value --output text --region ${region})" >> /etc/pendaftaran.env
   - systemctl daemon-reload
   - systemctl enable --now pendaftaran
