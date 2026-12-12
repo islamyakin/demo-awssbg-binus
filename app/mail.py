@@ -33,7 +33,7 @@ def _deliver(cfg, msg: EmailMessage) -> bool:
         return False
 
 
-def send_confirmation(cfg, name: str, email: str, poster: bytes | None = None, site_url: str = "", cancel_url: str = "") -> bool:
+def send_confirmation(cfg, name: str, email: str, poster: bytes | None = None, site_url: str = "", cancel_url: str = "", subject_prefix: str = "") -> bool:
     """Email konfirmasi pendaftaran: teks biasa dan HTML, dengan poster (JPEG) tertanam kalau ada."""
     if not cfg.get("SMTP_HOST"):
         return False
@@ -41,7 +41,7 @@ def send_confirmation(cfg, name: str, email: str, poster: bytes | None = None, s
                when=cfg["EVENT_WHEN"], where=cfg["EVENT_WHERE"],
                site_url=site_url, cancel_url=cancel_url, has_poster=bool(poster))
     msg = EmailMessage()
-    msg["Subject"] = f"Pendaftaran {cfg['EVENT_TITLE']} berhasil"
+    msg["Subject"] = f"{subject_prefix}Pendaftaran {cfg['EVENT_TITLE']} berhasil"
     msg["From"] = cfg["MAIL_FROM"]
     msg["To"] = email
     lines = [
@@ -63,11 +63,11 @@ def send_confirmation(cfg, name: str, email: str, poster: bytes | None = None, s
     return _deliver(cfg, msg)
 
 
-def send_cancel_link(cfg, email: str, cancel_url: str) -> bool:
+def send_cancel_link(cfg, email: str, cancel_url: str, subject_prefix: str = "") -> bool:
     if not cfg.get("SMTP_HOST"):
         return False
     msg = EmailMessage()
-    msg["Subject"] = f"Batalkan pendaftaran {cfg['EVENT_TITLE']}"
+    msg["Subject"] = f"{subject_prefix}Batalkan pendaftaran {cfg['EVENT_TITLE']}"
     msg["From"] = cfg["MAIL_FROM"]
     msg["To"] = email
     msg.set_content(

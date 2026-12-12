@@ -1,12 +1,13 @@
 from __future__ import annotations
 
 import hashlib
+import hmac
 import logging
 import re
 import uuid
 from math import ceil
 
-from flask import Blueprint, current_app, flash, get_flashed_messages, jsonify, redirect, render_template, request, session, url_for
+from flask import Blueprint, abort, current_app, flash, get_flashed_messages, jsonify, redirect, render_template, request, session, url_for
 from flask_wtf.csrf import generate_csrf
 from itsdangerous import BadSignature, URLSafeTimedSerializer
 from sqlalchemy.exc import IntegrityError
@@ -207,6 +208,41 @@ def pg_delete():
     except PlaygroundError as e:
         return _pg_error(e)
     return _pg_json(message="File dihapus dari S3.", files=files, ops=ops + more)
+
+
+@bp.post("/admin/test-email")
+def admin_test_email():
+    """Kirim email uji ke satu alamat tanpa mendaftarkannya dan tanpa menyentuh database.
+
+    Butuh header `Authorization: Bearer <ADMIN_TOKEN>`. Tanpa ADMIN_TOKEN di environment, endpoint ini tidak ada (404).
+    Percobaan dihitung per IP sebelum token diperiksa, jadi menebak token juga dibatasi.
+    """
+    cfg = current_app.config
+    if not cfg["ADMIN_TOKEN"]:
+        abort(404)
+    wait = ratelimit.hit([(f"adm:{request.remote_addr}", cfg["RATE_LIMIT_ADMIN"])], cfg["RATE_WINDOW_SECONDS"])
+    if wait:
+        return jsonify(ok=False, message=f"Terlalu banyak percobaan. Coba lagi sekitar {ceil(wait / 60)} menit lagi."), 429, {"Retry-After": str(wait)}
+    given = request.headers.get("Authorization", "").removeprefix("Bearer ").strip()
+    if not hmac.compare_digest(given.encode(), cfg["ADMIN_TOKEN"].encode()):
+        return jsonify(ok=False, message="Token salah."), 401
+    email = request.form.get("email", "").strip().lower()
+    if not EMAIL_RE.fullmatch(email) or len(email) > 120:
+        return jsonify(ok=False, message="Email tidak valid."), 400
+    kind = request.form.get("jenis", "konfirmasi")
+    if kind == "batal":
+        sent = send_cancel_link(cfg, email, _cancel_url(email), subject_prefix="[Tes] ")
+    elif kind == "konfirmasi":
+        poster = current_app.extensions["poster_store"].email_image()
+        sent = send_confirmation(
+            cfg, request.form.get("nama", "Tes").strip()[:80] or "Tes", email, poster=poster,
+            site_url=request.url_root.rstrip("/") + "/", cancel_url=_cancel_url(email), subject_prefix="[Tes] ",
+        )
+    else:
+        return jsonify(ok=False, message="jenis harus konfirmasi atau batal."), 400
+    if not sent:
+        return jsonify(ok=False, message="Email gagal dikirim. Cek SMTP_HOST dan kredensial SMTP, lalu lihat log app."), 502
+    return jsonify(ok=True, message=f"Email {kind} uji terkirim ke {email}. Tidak ada data yang disimpan.")
 
 
 @bp.get("/health")

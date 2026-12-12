@@ -44,6 +44,14 @@ class Playground:
     def _op(self, api: str, detail: str, ok: bool = True) -> dict:
         return {"api": api, "detail": detail, "ok": ok}
 
+    def _presign(self, key: str, disposition: str, ext: str) -> str:
+        # Content-Type dipaksa sama dengan yang disimpan. Hanya jenis di ALLOWED yang bisa ada di sini (tanpa html atau svg).
+        return self.client.generate_presigned_url(
+            "get_object",
+            Params={"Bucket": self.bucket, "Key": key, "ResponseContentDisposition": disposition, "ResponseContentType": ALLOWED.get(ext, "application/octet-stream")},
+            ExpiresIn=self.url_expires,
+        )
+
     def list(self, visitor: str):
         prefix = self.prefix(visitor)
         try:
@@ -55,14 +63,18 @@ class Playground:
         files = []
         for o in resp.get("Contents", []):
             name = o["Key"][len(prefix):]
-            url = self.client.generate_presigned_url(
-                "get_object",
-                Params={"Bucket": self.bucket, "Key": o["Key"], "ResponseContentDisposition": "attachment"},
-                ExpiresIn=self.url_expires,
-            )
-            files.append({"name": name, "size": o["Size"], "modified": o["LastModified"].isoformat(), "url": url})
+            ext = ("." + name.rsplit(".", 1)[-1].lower()) if "." in name else ""
+            files.append({
+                "name": name,
+                "key": o["Key"],
+                "size": o["Size"],
+                "modified": o["LastModified"].isoformat(),
+                "image": ALLOWED.get(ext, "").startswith("image/"),
+                "url": self._presign(o["Key"], "attachment", ext),  # unduh
+                "view": self._presign(o["Key"], "inline", ext),  # lihat di tab baru atau sebagai pratinjau
+            })
         if files:
-            ops.append(self._op("GeneratePresignedUrl", f"get_object x{len(files)}, berlaku {self.url_expires} detik"))
+            ops.append(self._op("GeneratePresignedUrl", f"get_object x{len(files) * 2} (lihat dan unduh), berlaku {self.url_expires} detik"))
         return files, ops
 
     def upload_ticket(self, visitor: str, filename: str, size: int):

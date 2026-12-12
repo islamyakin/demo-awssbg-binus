@@ -33,7 +33,9 @@ def test_upload_goes_directly_to_s3_app_only_signs(app, client):
     assert "GeneratePresignedPost" in [o["api"] for o in t.json["ops"]]
     browser_uploads(app, t)
     listing = client.get("/playground/files").json
-    assert [f["name"] for f in listing["files"]] == ["a.png"] and "cd=attachment" in listing["files"][0]["url"]
+    f = listing["files"][0]
+    assert f["name"] == "a.png" and f["image"] is True and f["key"].endswith("/a.png")
+    assert "cd=attachment" in f["url"] and "cd=inline" in f["view"]  # unduh dan lihat dipisah
     r = client.post("/playground/files/delete", data={"name": "a.png"})
     assert r.status_code == 200 and r.json["files"] == [] and s3.objects == {}
 

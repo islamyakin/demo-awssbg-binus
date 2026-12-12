@@ -40,6 +40,9 @@ def load_config(env=os.environ) -> dict:
         "RATE_WINDOW_SECONDS": int(env.get("RATE_WINDOW_SECONDS", "600")),
         "RATE_LIMIT_FINGERPRINT": int(env.get("RATE_LIMIT_FINGERPRINT", "5")),
         "RATE_LIMIT_IP": int(env.get("RATE_LIMIT_IP", "60")),
+        # Token untuk endpoint uji email (/admin/test-email). Kosong berarti endpoint mati (404).
+        "ADMIN_TOKEN": env.get("ADMIN_TOKEN", ""),
+        "RATE_LIMIT_ADMIN": int(env.get("RATE_LIMIT_ADMIN", "10")),
         # Pembatalan pendaftaran lewat link email: batas per IP dan per email (mencegah email dibombardir).
         "RATE_LIMIT_CANCEL_IP": int(env.get("RATE_LIMIT_CANCEL_IP", "5")),
         "RATE_LIMIT_CANCEL_EMAIL": int(env.get("RATE_LIMIT_CANCEL_EMAIL", "2")),

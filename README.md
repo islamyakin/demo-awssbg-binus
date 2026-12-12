@@ -87,7 +87,7 @@ Di bawah form ada tombol "Batalkan pendaftaran". Pengunjung mengisi email, lalu 
 
 ## S3 playground
 
-Bagian "Coba S3 langsung" di halaman: upload file kecil ke bucket, lihat daftar, unduh lewat presigned URL, dan hapus, sambil menampilkan panggilan S3 yang terjadi.
+Bagian "Coba S3 langsung" di halaman: upload file kecil ke bucket, lihat daftar, lihat hasilnya (pratinjau gambar dan tombol lihat di tab baru), unduh lewat presigned URL, dan hapus, sambil menampilkan panggilan S3 yang terjadi.
 
 **Upload langsung ke S3, tidak lewat app.** Alurnya dua langkah:
 
@@ -100,6 +100,18 @@ Karena itu bucket punya CORS untuk POST dari origin situs (`site_origins` di Ter
 2. Maks 5 file, 1 MB per file, hanya png, jpg, gif, webp, txt, pdf. Content-Type ditentukan server dari ekstensi, dan unduhan dipaksa `attachment`.
 3. Role hanya boleh menulis dan menghapus di `playground/*`, dan Terraform memasang lifecycle rule yang menghapus file di prefix itu setelah 1 hari.
 4. Permintaan izin upload dan hapus dibatasi per IP (`RATE_LIMIT_PLAYGROUND`).
+
+## Uji email tanpa mendaftar
+
+`POST /admin/test-email` mengirim email uji ke satu alamat tanpa mendaftarkannya dan tanpa menyentuh database. Subjeknya diawali `[Tes]`. Butuh token admin yang dibuat acak oleh Terraform (disimpan di SSM, tidak ada di User data). Tanpa `ADMIN_TOKEN`, endpoint ini tidak ada (404). Percobaan dibatasi per IP, termasuk tebakan token yang salah.
+
+```bash
+TOKEN=$(terraform -chdir=terraform output -raw admin_token)
+curl -X POST https://<hostname>/admin/test-email -H "Authorization: Bearer $TOKEN" -d email=kamu@example.com
+curl -X POST https://<hostname>/admin/test-email -H "Authorization: Bearer $TOKEN" -d email=kamu@example.com -d jenis=batal
+```
+
+`jenis` bisa `konfirmasi` (default, dengan poster) atau `batal` (email link pembatalan). Kalau akun SES masih sandbox, alamat penerimanya harus sudah diverifikasi.
 
 ## Rate limit
 

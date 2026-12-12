@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Badge, Banner, Button, Empty, Input, Link, Surface, Table, Text } from "@cloudflare/kumo";
-import { ArrowRight, CheckCircle, DownloadSimple, Trash, UploadSimple, WarningCircle } from "@phosphor-icons/react";
+import { ArrowRight, CheckCircle, DownloadSimple, Eye, Trash, UploadSimple, WarningCircle } from "@phosphor-icons/react";
 import { visitorId } from "./fingerprint.js";
 
 const icon = (name) => `/static/img/aws/${name}.svg`;
@@ -222,9 +222,6 @@ function Playground({ csrf }) {
   return (
     <section id="playground" className={`${wrap} py-14`} aria-labelledby="pg-h">
       <h2 id="pg-h" className={h2}>Coba S3 langsung</h2>
-      <p className="mt-3 max-w-2xl text-kumo-subtle">
-        Unggah file kecil langsung dari browsermu ke bucket S3. App hanya memberi izin sementara (presigned POST), file tidak lewat app. File hanya terlihat di browsermu dan dihapus otomatis setelah 1 hari.
-      </p>
       <div className="mt-8 grid gap-6 lg:grid-cols-2">
         <Surface className="space-y-4 rounded-xl p-6">
           <div className="flex flex-wrap items-center gap-3">
@@ -250,10 +247,23 @@ function Playground({ csrf }) {
               <Table.Body>
                 {files.map((f) => (
                   <Table.Row key={f.name}>
-                    <Table.Cell className="max-w-[12rem] truncate">{f.name}</Table.Cell>
-                    <Table.Cell>{kb(f.size)}</Table.Cell>
+                    <Table.Cell>
+                      <div className="flex items-center gap-3">
+                        {f.image ? (
+                          <a href={f.view} target="_blank" rel="noopener" aria-label={`Lihat ${f.name}`}>
+                            <img src={f.view} alt="" width="40" height="40" className="h-10 w-10 rounded-md border border-kumo-hairline object-cover" />
+                          </a>
+                        ) : null}
+                        <div className="min-w-0">
+                          <p className="max-w-[11rem] truncate">{f.name}</p>
+                          <p className="max-w-[11rem] truncate font-mono text-xs text-kumo-subtle" title={f.key}>{f.key}</p>
+                        </div>
+                      </div>
+                    </Table.Cell>
+                    <Table.Cell className="whitespace-nowrap">{kb(f.size)}</Table.Cell>
                     <Table.Cell>
                       <div className="flex justify-end gap-2">
+                        <Button variant="ghost" size="sm" shape="square" icon={Eye} aria-label={`Lihat ${f.name}`} onClick={() => window.open(f.view, "_blank", "noopener")} />
                         <Button variant="ghost" size="sm" shape="square" icon={DownloadSimple} aria-label={`Unduh ${f.name}`} onClick={() => window.open(f.url, "_blank", "noopener")} />
                         <Button variant="ghost" size="sm" shape="square" icon={Trash} aria-label={`Hapus ${f.name}`} disabled={busy} onClick={() => remove(f.name)} />
                       </div>

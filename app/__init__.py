@@ -45,6 +45,8 @@ def create_app(overrides: dict | None = None) -> Flask:
         app.config["PLAYGROUND_URL_EXPIRES"],
     )
     app.register_blueprint(bp)
+    # Endpoint admin memakai token di header, bukan cookie sesi, jadi CSRF tidak berlaku untuknya.
+    csrf.exempt(app.view_functions["main.admin_test_email"])
     register_cli(app)
 
     @app.after_request
