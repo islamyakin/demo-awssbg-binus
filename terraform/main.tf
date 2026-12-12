@@ -165,6 +165,25 @@ resource "aws_s3_bucket_public_access_block" "this" {
   restrict_public_buckets = true
 }
 
+# File dari S3 playground dihapus otomatis setelah 1 hari.
+resource "aws_s3_bucket_lifecycle_configuration" "playground" {
+  bucket = aws_s3_bucket.this.id
+
+  rule {
+    id     = "playground-expire-1d"
+    status = "Enabled"
+    filter {
+      prefix = "playground/"
+    }
+    expiration {
+      days = 1
+    }
+    abort_incomplete_multipart_upload {
+      days_after_initiation = 1
+    }
+  }
+}
+
 # Kode app diunggah file per file, lalu di-sync ke instance saat boot.
 resource "aws_s3_object" "app" {
   for_each = local.app_files
@@ -197,14 +216,24 @@ data "aws_iam_policy_document" "ec2_trust" {
   }
 }
 
-data "aws_iam_policy_document" "bucket_read" {
+data "aws_iam_policy_document" "bucket_access" {
   statement {
     actions   = ["s3:ListBucket"]
     resources = [aws_s3_bucket.this.arn]
+    condition {
+      test     = "StringLike"
+      variable = "s3:prefix"
+      values   = ["poster/*", "deploy/*", "playground/*"]
+    }
   }
   statement {
     actions   = ["s3:GetObject"]
     resources = ["${aws_s3_bucket.this.arn}/poster/*", "${aws_s3_bucket.this.arn}/deploy/*"]
+  }
+  # S3 playground di app: pengunjung boleh menulis, membaca, dan menghapus file di playground/ saja.
+  statement {
+    actions   = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"]
+    resources = ["${aws_s3_bucket.this.arn}/playground/*"]
   }
 }
 
@@ -213,10 +242,10 @@ resource "aws_iam_role" "web" {
   assume_role_policy = data.aws_iam_policy_document.ec2_trust.json
 }
 
-resource "aws_iam_role_policy" "bucket_read" {
-  name   = "bucket-read"
+resource "aws_iam_role_policy" "bucket_access" {
+  name   = "bucket-access"
   role   = aws_iam_role.web.id
-  policy = data.aws_iam_policy_document.bucket_read.json
+  policy = data.aws_iam_policy_document.bucket_access.json
 }
 
 resource "aws_iam_instance_profile" "web" {
@@ -259,7 +288,7 @@ resource "aws_instance" "web" {
   # Arsip dan izin baca harus sudah ada sebelum User data jalan.
   depends_on = [
     aws_s3_object.app,
-    aws_iam_role_policy.bucket_read,
+    aws_iam_role_policy.bucket_access,
     aws_iam_role_policy.read_smtp_params,
     aws_ssm_parameter.smtp_user,
     aws_ssm_parameter.smtp_password,

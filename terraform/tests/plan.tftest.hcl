@@ -119,6 +119,17 @@ run "cloud_config_valid_dan_kode_app_ikut_diunggah" {
     error_message = "policy SMTP harus mengizinkan configuration set, kalau tidak SES menolak dengan 554 Access denied"
   }
   assert {
+    condition = alltrue([
+      for st in data.aws_iam_policy_document.bucket_access.statement :
+      alltrue([for r in st.resources : endswith(r, "/playground/*")]) if contains(st.actions, "s3:PutObject") || contains(st.actions, "s3:DeleteObject")
+    ])
+    error_message = "role EC2 hanya boleh menulis dan menghapus di playground/"
+  }
+  assert {
+    condition     = one(aws_s3_bucket_lifecycle_configuration.playground.rule).expiration[0].days == 1 && one(one(aws_s3_bucket_lifecycle_configuration.playground.rule).filter).prefix == "playground/"
+    error_message = "file playground harus kedaluwarsa dalam 1 hari"
+  }
+  assert {
     condition     = aws_ssm_parameter.smtp_password.type == "SecureString" && aws_ssm_parameter.smtp_user.type == "SecureString"
     error_message = "kredensial SMTP harus SecureString"
   }
