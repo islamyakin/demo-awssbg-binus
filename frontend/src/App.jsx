@@ -58,8 +58,9 @@ function Hero({ boot }) {
     <section className={`${wrap} grid items-center gap-10 py-12 md:grid-cols-2 md:py-20`} aria-labelledby="hero-h">
       <div className="space-y-6">
         {boot.total > 0 && <Badge variant="info">{boot.total} orang sudah mendaftar</Badge>}
-        <h1 id="hero-h" className="text-4xl font-semibold tracking-tight text-kumo-default sm:text-5xl">
-          Tech talk AWS untuk mahasiswa
+        <p className="text-sm font-semibold tracking-wide text-kumo-brand">Tech Talk AWSsbg BINUS</p>
+        <h1 id="hero-h" className="!mt-2 text-balance text-4xl font-semibold tracking-tight text-kumo-default sm:text-5xl">
+          AWS Core Services 201
         </h1>
         <p className="text-lg text-kumo-subtle">
           {boot.subtitle} dalam satu sesi, tiap topik dengan live demo di AWS Console. Diadakan AWS Student Builder Group BINUS University.
