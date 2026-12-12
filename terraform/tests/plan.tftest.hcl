@@ -1,5 +1,7 @@
 # Jalan tanpa akun AWS: terraform test
 
+mock_provider "random" {}
+
 mock_provider "aws" {
   mock_resource "aws_lb" {
     defaults = { arn = "arn:aws:elasticloadbalancing:ap-southeast-1:123456789012:loadbalancer/app/pendaftaran-alb/50dc6c495c0c9188" }
@@ -136,6 +138,14 @@ run "cloud_config_valid_dan_kode_app_ikut_diunggah" {
       !contains(one(aws_s3_bucket_cors_configuration.playground.cors_rule).allowed_origins, "*")
     )
     error_message = "CORS bucket hanya untuk POST dari origin situs, bukan wildcard"
+  }
+  assert {
+    condition     = !strcontains(aws_instance.web.user_data, random_password.admin_token.result) && aws_ssm_parameter.admin_token.type == "SecureString"
+    error_message = "token admin tidak boleh ada di User data dan harus SecureString"
+  }
+  assert {
+    condition     = strcontains(join("\n", yamldecode(aws_instance.web.user_data).runcmd), "/pendaftaran/admin-token") && length(one(data.aws_iam_policy_document.read_smtp_params.statement).resources) == 3
+    error_message = "instance harus membaca token admin dari SSM, dan hanya tiga parameter itu"
   }
   assert {
     condition     = aws_ssm_parameter.smtp_password.type == "SecureString" && aws_ssm_parameter.smtp_user.type == "SecureString"

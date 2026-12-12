@@ -297,6 +297,11 @@ resource "aws_instance" "web" {
 
   tags = { Name = "pendaftaran-web" }
 
+  # Instance baru dibuat dan didaftarkan ke ALB dulu, baru yang lama dihapus. Tanpa ini ALB kosong beberapa menit.
+  lifecycle {
+    create_before_destroy = true
+  }
+
   # Arsip dan izin baca harus sudah ada sebelum User data jalan.
   depends_on = [
     aws_s3_object.app,
@@ -304,6 +309,7 @@ resource "aws_instance" "web" {
     aws_iam_role_policy.read_smtp_params,
     aws_ssm_parameter.smtp_user,
     aws_ssm_parameter.smtp_password,
+    aws_ssm_parameter.admin_token,
     aws_route_table_association.public,
   ]
 }
@@ -361,10 +367,29 @@ resource "aws_ssm_parameter" "smtp_password" {
   value = aws_iam_access_key.smtp.ses_smtp_password_v4 # hanya valid di region provider
 }
 
+# Token untuk endpoint uji email (POST /admin/test-email). Dibuat acak, disimpan di SSM, dibaca instance saat boot.
+# Ambil dengan: terraform output -raw admin_token
+resource "random_password" "admin_token" {
+  length  = 32
+  special = false
+}
+
+resource "aws_ssm_parameter" "admin_token" {
+  name  = "/pendaftaran/admin-token"
+  type  = "SecureString"
+  value = random_password.admin_token.result
+}
+
+# Nama resource tetap read_smtp_params walau kini juga memuat token admin. Mengganti namanya menghapus resource
+# yang masih dirujuk instance lama dan membuat dependency cycle bersama create_before_destroy.
 data "aws_iam_policy_document" "read_smtp_params" {
   statement {
-    actions   = ["ssm:GetParameter"]
-    resources = [aws_ssm_parameter.smtp_user.arn, aws_ssm_parameter.smtp_password.arn]
+    actions = ["ssm:GetParameter"]
+    resources = [
+      aws_ssm_parameter.smtp_user.arn,
+      aws_ssm_parameter.smtp_password.arn,
+      aws_ssm_parameter.admin_token.arn,
+    ]
   }
 }
 
@@ -392,6 +417,8 @@ resource "aws_lb_target_group" "web" {
   port     = 80
   protocol = "HTTP"
 
+  deregistration_delay = 30 # instance lama berhenti menerima trafik 30 detik setelah diganti
+
   health_check {
     path    = "/health"
     matcher = "200"
@@ -401,6 +428,10 @@ resource "aws_lb_target_group" "web" {
 resource "aws_lb_target_group_attachment" "web" {
   target_group_arn = aws_lb_target_group.web.arn
   target_id        = aws_instance.web.id
+
+  lifecycle {
+    create_before_destroy = true
+  }
 }
 
 resource "aws_lb_listener" "https" {

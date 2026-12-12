@@ -66,5 +66,6 @@ runcmd:
   # Kredensial SMTP dibaca dari SSM Parameter Store lewat IAM role.
   - echo "SMTP_USER=$(/snap/bin/aws ssm get-parameter --name /pendaftaran/smtp-user --with-decryption --query Parameter.Value --output text --region ${region})" >> /etc/pendaftaran.env
   - echo "SMTP_PASSWORD=$(/snap/bin/aws ssm get-parameter --name /pendaftaran/smtp-password --with-decryption --query Parameter.Value --output text --region ${region})" >> /etc/pendaftaran.env
+  - echo "ADMIN_TOKEN=$(/snap/bin/aws ssm get-parameter --name /pendaftaran/admin-token --with-decryption --query Parameter.Value --output text --region ${region})" >> /etc/pendaftaran.env
   - systemctl daemon-reload
   - systemctl enable --now pendaftaran
