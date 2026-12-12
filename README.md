@@ -15,16 +15,18 @@ Aplikasi pendaftaran event untuk demo AWS Tech Talk: AWS Core Services 201 (AWS 
 app/
   __init__.py   app factory, security header, error handler
   config.py     konfigurasi dari environment
-  models.py     tabel registrants
+  models.py     tabel registrants dan rate_hits
   routes.py     halaman utama, form daftar, /health
+  ratelimit.py  batas percobaan daftar per fingerprint dan per IP
+  mail.py       email konfirmasi lewat SMTP (Amazon SES)
   storage.py    presigned URL poster dari S3
   cli.py        flask export-registrants (CSV untuk panitia)
-  templates/    halaman (base, index, error)
-  static/       tampilan: style.css, boot.js, assets/ (kit tasteskill, jangan diedit), fonts/, img/aws/ (ikon AWS resmi)
-terraform/                 VPC, S3, IAM role, dan EC2 dalam sekali apply (tanpa script)
-scripts/snapshot.py        salin statis halaman ke .taste-skill/site untuk checker tampilan
-tests/                     pytest, tanpa AWS asli
-wsgi.py                    entry point gunicorn
+  templates/    page.html, kerangka tunggal yang memuat bundle React
+  static/       dist/ (hasil build frontend, ikut di-commit), img/aws/ (ikon AWS resmi), favicon.svg
+frontend/       sumber UI: React + Kumo (@cloudflare/kumo) + Tailwind, build dengan Vite
+terraform/      VPC, ALB HTTPS, S3, IAM role, dan EC2 dalam sekali apply (tanpa script)
+tests/          pytest, tanpa AWS asli
+wsgi.py         entry point gunicorn
 ```
 
 ## Konfigurasi
@@ -42,7 +44,10 @@ Semua lewat environment variable. Contoh ada di `.env.example`.
 | `SMTP_HOST` | kosong | Host SMTP, contoh `email-smtp.ap-southeast-1.amazonaws.com`. Kosong berarti email tidak dikirim |
 | `SMTP_PORT` | `587` | STARTTLS |
 | `SMTP_USER`, `SMTP_PASSWORD` | | Kredensial SMTP SES (bukan access key biasa) |
-| `MAIL_FROM` | `noreply@ended.web.id` | Alamat pengirim, harus di domain yang sudah diverifikasi di SES |
+| `MAIL_FROM` | `noreply@awssbgbinus.web.id` | Alamat pengirim, harus di domain yang sudah diverifikasi di SES |
+| `RATE_WINDOW_SECONDS` | `600` | Jendela waktu batas percobaan daftar |
+| `RATE_LIMIT_FINGERPRINT` | `5` | Maks percobaan per fingerprint browser per jendela (0 = mati) |
+| `RATE_LIMIT_IP` | `60` | Maks percobaan per IP per jendela (0 = mati). Longgar karena satu WiFi kampus dipakai banyak orang |
 | `BEHIND_HTTPS_PROXY` | kosong | `1` kalau di belakang load balancer yang mengakhiri TLS: percaya `X-Forwarded-*` dan cookie hanya lewat HTTPS |
 | `DATABASE_URL` | `sqlite:///pendaftaran.db` | Untuk MySQL: `mysql+pymysql://user:pass@host:3306/pendaftaran` |
 
@@ -57,6 +62,24 @@ make run
 
 Butuh kredensial AWS di laptop yang punya izin `s3:GetObject` ke bucket, misalnya lewat `aws configure sso`. Kalau tidak ada, halaman tetap jalan dan menampilkan "Poster belum bisa dibuka". Buka `http://127.0.0.1:5000`.
 
+## Frontend
+
+UI dibuat dengan React dan [Kumo](https://github.com/cloudflare/kumo) (komponen Cloudflare), di-bundle Vite ke `app/static/dist/`. Hasil build di-commit supaya deploy Terraform tidak butuh Node. Ubah UI di `frontend/src/`, lalu:
+
+```bash
+cd frontend
+npm install
+npm run build
+```
+
+Server hanya mengirim data halaman (poster, jumlah pendaftar, token CSRF) sebagai JSON di `<script id="boot">`. Form mengirim lewat `fetch` ke `/daftar` dan membaca jawaban JSON.
+
+## Rate limit
+
+Tiap percobaan daftar (termasuk yang gagal validasi) dihitung per fingerprint browser ([FingerprintJS](https://github.com/fingerprintjs/fingerprintjs), di-bundle di frontend) dan per IP. Kalau lewat batas, server menjawab 429 dengan `Retry-After`. Percobaan yang ditolak tidak dihitung, jadi menunggu pasti selesai.
+
+Fingerprint dihitung di browser, jadi bisa dipalsukan. Ini batas lunak untuk menahan pengiriman berulang, bukan perlindungan penuh. Kalau fingerprint tidak ada atau tidak valid (misalnya diblokir ekstensi), hanya batas per IP yang berlaku. Di belakang ALB, IP asli dibaca dari `X-Forwarded-For` (`BEHIND_HTTPS_PROXY=1`).
+
 ## Tes
 
 ```bash
@@ -69,7 +92,7 @@ Tes tidak menyentuh AWS. Database memakai SQLite di memory.
 
 Satu `terraform apply` membuat semuanya: `pendaftaran-vpc` dengan public subnet, internet gateway, `alb-sg`, `web-sg`, bucket S3 private, IAM role dengan instance profile, satu EC2 Ubuntu 24.04 LTS, dan Application Load Balancer dengan HTTPS. Kode app diunggah ke bucket oleh Terraform sendiri (satu object per file), lalu instance mengunduhnya lewat IAM role saat boot lewat cloud-config. Database tetap SQLite, RDS tidak dibuat.
 
-Email konfirmasi dikirim lewat SMTP Amazon SES dari `noreply@ended.web.id`. Terraform membuat IAM user khusus SMTP yang hanya boleh `ses:SendRawEmail` dari alamat itu, menyimpan kredensialnya di SSM Parameter Store (SecureString), dan instance membacanya lewat IAM role saat boot, jadi password tidak ada di User data. Domain `ended.web.id` harus sudah terverifikasi di SES pada region yang sama dengan `region`, karena password SMTP dihitung per region. Kalau akun SES masih sandbox, email hanya bisa dikirim ke alamat yang sudah diverifikasi. Password SMTP ikut tersimpan di state Terraform.
+Email konfirmasi dikirim lewat SMTP Amazon SES dari `noreply@awssbgbinus.web.id`. Terraform membuat IAM user khusus SMTP yang hanya boleh `ses:SendRawEmail` dari alamat itu, menyimpan kredensialnya di SSM Parameter Store (SecureString), dan instance membacanya lewat IAM role saat boot, jadi password tidak ada di User data. Domain `awssbgbinus.web.id` harus sudah terverifikasi di SES pada region yang sama dengan `region`, karena password SMTP dihitung per region. Kalau akun SES masih sandbox, email hanya bisa dikirim ke alamat yang sudah diverifikasi. Password SMTP ikut tersimpan di state Terraform.
 
 Yang dibutuhkan: Terraform 1.9 atau lebih baru, kredensial AWS di laptop (misalnya `aws configure sso`), dan sertifikat ACM yang sudah `Issued`.
 

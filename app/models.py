@@ -18,3 +18,13 @@ class Registrant(db.Model):
     name = db.Column(db.String(80), nullable=False)
     email = db.Column(db.String(120), nullable=False, unique=True)
     created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=_now)
+
+
+class RateHit(db.Model):
+    """Satu percobaan daftar. key berbentuk "fp:<fingerprint>" atau "ip:<alamat>"."""
+
+    __tablename__ = "rate_hits"
+
+    id = db.Column(db.Integer, primary_key=True)
+    key = db.Column(db.String(80), nullable=False, index=True)
+    created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=_now, index=True)

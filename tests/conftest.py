@@ -1,3 +1,6 @@
+import json
+import re
+
 import pytest
 
 from app import create_app
@@ -10,6 +13,12 @@ class FakeStore:
 
     def url(self):
         return (None, self._error) if self._error else (self._url, None)
+
+
+def boot(resp):
+    """Data yang dikirim server ke halaman React, dari <script id="boot">."""
+    m = re.search(rb'<script id="boot" type="application/json">(.*?)</script>', resp.data, re.S)
+    return json.loads(m.group(1))
 
 
 @pytest.fixture

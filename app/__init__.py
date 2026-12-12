@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import logging
 
-from flask import Flask, render_template
+from flask import Flask, jsonify, request
 from flask_wtf.csrf import CSRFProtect
 from werkzeug.exceptions import HTTPException
 from werkzeug.middleware.proxy_fix import ProxyFix
@@ -10,7 +10,7 @@ from werkzeug.middleware.proxy_fix import ProxyFix
 from .cli import register_cli
 from .config import load_config
 from .models import db
-from .routes import bp
+from .routes import bp, render_page
 from .storage import PosterStore
 
 csrf = CSRFProtect()
@@ -54,12 +54,15 @@ def create_app(overrides: dict | None = None) -> Flask:
 
     @app.errorhandler(HTTPException)
     def http_error(e):
-        return render_template("error.html", code=e.code, message=ERRORS.get(e.code, "Terjadi kesalahan.")), e.code
+        message = ERRORS.get(e.code, "Terjadi kesalahan.")
+        if request.accept_mimetypes.best == "application/json":  # fetch dari halaman (misalnya token CSRF salah)
+            return jsonify(ok=False, message=message), e.code
+        return render_page({"error": {"code": e.code, "message": message}}, e.code)
 
     @app.errorhandler(Exception)
     def server_error(e):
         app.logger.exception("Unhandled error")
-        return render_template("error.html", code=500, message="Terjadi kesalahan di server."), 500
+        return render_page({"error": {"code": 500, "message": "Terjadi kesalahan di server."}}, 500)
 
     with app.app_context():
         db.create_all()  # cukup untuk satu tabel. Pakai Alembic kalau skema mulai berubah.

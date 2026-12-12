@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>{{ boot.title }} | Tech talk AWS untuk mahasiswa dan pemula</title>
+<meta name="description" content="{{ boot.subtitle }}, dari AWS Student Builder Group BINUS University, tiap topik dengan live demo di AWS Console.">
+<link rel="icon" href="{{ url_for('static', filename='favicon.svg') }}" type="image/svg+xml">
+<link rel="stylesheet" href="{{ url_for('static', filename='dist/app.css') }}">
+</head>
+<body>
+<div id="root"></div>
+<noscript><p style="padding:2rem">Halaman ini butuh JavaScript untuk tampil dan untuk mengirim pendaftaran.</p></noscript>
+<script id="boot" type="application/json">{{ boot|tojson }}</script>
+<script src="{{ url_for('static', filename='dist/app.js') }}" defer></script>
+</body>
+</html>

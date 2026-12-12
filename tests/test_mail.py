@@ -5,7 +5,7 @@ from app.models import Registrant, db
 
 
 GOOD = {"nama": "Budi", "email": "budi@example.com"}
-SMTP_CFG = {"SMTP_HOST": "smtp.test", "SMTP_PORT": 587, "SMTP_USER": "u", "SMTP_PASSWORD": "p", "MAIL_FROM": "noreply@ended.web.id"}
+SMTP_CFG = {"SMTP_HOST": "smtp.test", "SMTP_PORT": 587, "SMTP_USER": "u", "SMTP_PASSWORD": "p", "MAIL_FROM": "noreply@awssbgbinus.web.id"}
 
 
 class FakeSMTP:
@@ -44,7 +44,7 @@ def test_confirmation_email_sent_over_starttls(app, client, monkeypatch):
     assert b"Email konfirmasi dikirim ke budi@example.com" in r.data
     smtp, msg = FakeSMTP.sent[0]
     assert smtp.tls and smtp.creds == ("u", "p") and smtp.timeout == 10
-    assert msg["To"] == "budi@example.com" and msg["From"] == "noreply@ended.web.id"
+    assert msg["To"] == "budi@example.com" and msg["From"] == "noreply@awssbgbinus.web.id"
     assert "Halo Budi" in msg.get_content()
 
 

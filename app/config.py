@@ -31,7 +31,12 @@ def load_config(env=os.environ) -> dict:
         "SMTP_PORT": int(env.get("SMTP_PORT", "587")),
         "SMTP_USER": env.get("SMTP_USER", ""),
         "SMTP_PASSWORD": env.get("SMTP_PASSWORD", ""),
-        "MAIL_FROM": env.get("MAIL_FROM", "noreply@ended.web.id"),
+        "MAIL_FROM": env.get("MAIL_FROM", "noreply@awssbgbinus.web.id"),
+        # Batas percobaan daftar per jendela waktu. 0 mematikan batas itu.
+        # IP dibuat longgar karena satu WiFi kampus bisa dipakai banyak orang sekaligus.
+        "RATE_WINDOW_SECONDS": int(env.get("RATE_WINDOW_SECONDS", "600")),
+        "RATE_LIMIT_FINGERPRINT": int(env.get("RATE_LIMIT_FINGERPRINT", "5")),
+        "RATE_LIMIT_IP": int(env.get("RATE_LIMIT_IP", "60")),
         "SESSION_COOKIE_HTTPONLY": True,
         "SESSION_COOKIE_SAMESITE": "Lax",
     }
